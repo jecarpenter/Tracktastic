@@ -1,4 +1,6 @@
-import type { AccountSnapshot, AchievementDef, AchievementProgress, BitNames, CharacterSummary, Stack, WardrobeType } from '@/domain/model';
+import type {
+  AccountSnapshot, AchievementDef, AchievementProgress, Bag, BagSlot, BitNames, CharacterSummary, Stack, WardrobeType,
+} from '@/domain/model';
 import { REQUIRED_PERMISSIONS } from '@/content/permissions';
 import { WARDROBE } from '@/content/wardrobe';
 import type { Gw2Api } from './ports';
@@ -32,12 +34,33 @@ export async function loadDefinitions(api: Gw2Api, ids: number[]): Promise<{ def
 }
 
 // Raw API shapes, only the fields read below
-interface RawSlot { id: number; count: number; binding?: string; skin?: number }
-interface RawCharacter {
+export interface RawSlot { id: number; count: number; binding?: string; skin?: number }
+export interface RawCharacter {
   name: string; profession: string; level: number;
   crafting?: CharacterSummary['crafting'];
-  bags?: ({ inventory?: (RawSlot | null)[] } | null)[];
+  bags?: ({ id: number; size: number; inventory?: (RawSlot | null)[] } | null)[];
   training?: { id: number; done: boolean }[];
+}
+
+const BANK_TAB = 30;
+const toSlot = (s: RawSlot | null): BagSlot | null => (s?.id && s.count ? { id: s.id, count: s.count, binding: s.binding || '' } : null);
+
+/** Each character's bags, the bank (split into its 30-slot tabs) and the shared slots, in game order. */
+export function bagLayout(chars: RawCharacter[] | null, bank: (RawSlot | null)[] | null, shared: (RawSlot | null)[] | null): Record<string, Bag[]> {
+  const out: Record<string, Bag[]> = {};
+  (chars || []).forEach(c => {
+    const list = (c.bags || []).flatMap((b, i): Bag[] => (b
+      ? [{ label: `Bag ${i + 1}`, itemId: b.id, slots: Array.from({ length: b.size }, (_, n) => toSlot(b.inventory?.[n] ?? null)) }]
+      : []));
+    if (list.length) out[c.name] = list;
+  });
+  if (bank?.length) {
+    out.Bank = Array.from({ length: Math.ceil(bank.length / BANK_TAB) }, (_, t) => ({
+      label: `Bank tab ${t + 1}`, slots: bank.slice(t * BANK_TAB, (t + 1) * BANK_TAB).map(toSlot),
+    }));
+  }
+  if (shared?.length) out['Shared slots'] = [{ label: 'Shared slots', slots: shared.map(toSlot) }];
+  return out;
 }
 
 /** Everything the tracker reads from the player's account. Sections the key can't see stay null. */
@@ -81,9 +104,10 @@ export async function syncAccount(api: Gw2Api, key: string, achievementIds: numb
     }));
   }
 
-  // owned: item id → total held; stacks: every stack and where it sits
-  let owned: Record<number, number> | null = null, stacks: Stack[] | null = null;
+  // owned: item id → total held; stacks: every stack and where it sits; bags: the in-game layout
+  let owned: Record<number, number> | null = null, stacks: Stack[] | null = null, bags: Record<string, Bag[]> | null = null;
   if (materials || bank || shared || (canInv && chars)) {
+    bags = bagLayout(canInv ? chars : null, bank, shared);
     const o: Record<number, number> = {}, s: Stack[] = [];
     const add = (where: string) => (slot: RawSlot | null) => {
       if (!slot?.id || !slot.count) return;
@@ -106,6 +130,7 @@ export async function syncAccount(api: Gw2Api, key: string, achievementIds: numb
     wallet: wallet && Object.fromEntries(wallet.map(c => [c.id, c.value])),
     owned,
     stacks,
+    bags,
     armory: armory && new Set(armory.map(a => a.id)),
     mounts: mounts && new Set(mounts),
     recipes: recipes && new Set(recipes),

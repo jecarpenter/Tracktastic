@@ -71,6 +71,11 @@ export interface CharacterSummary {
 
 export interface MasteryPoints { region: string; earned: number; spent: number }
 
+/** One slot of a bag; null in a bag's slots means the slot is empty. */
+export interface BagSlot { id: number; count: number; binding: string }
+/** A bag, bank tab or the shared slots, in the game's slot order. `itemId` is the bag item itself. */
+export interface Bag { label: string; itemId?: number; slots: (BagSlot | null)[] }
+
 /** Sections the key can't see are null. */
 export interface AccountSnapshot {
   name: string;
@@ -81,6 +86,8 @@ export interface AccountSnapshot {
   /** Item id → total held across storage, bank, shared slots and bags. */
   owned: Record<number, number> | null;
   stacks: Stack[] | null;
+  /** Place (character name, Bank, Shared slots) → its bags as laid out in game. */
+  bags: Record<string, Bag[]> | null;
   armory: Set<number> | null;
   mounts: Set<string> | null;
   recipes: Set<number> | null;
