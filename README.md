@@ -32,13 +32,22 @@ Netlify, Vercel, Cloudflare Pages or any static host.
 Create one at https://account.arena.net/applications with: account, progression, inventories, characters,
 wallet, unlocks.
 
+## Develop
+
+```bash
+npm run check   # typecheck, lint (including the layer rules) and tests
+npm test        # tests only
+```
+
 ## Layout
 
-- `src/data.js`: featured goals (achievements, crafting steps, materials)
-- `src/goals.js`: tracked-goal model (featured vs. player-built goals)
-- `src/catalog.js`: achievement groups, categories and the searchable index (cached for a week)
-- `src/maps.js`: map index and the rules that place each open objective on a map for the By map view
-- `src/api.js`: GW2 API calls (definitions and account sync)
-- `src/progress.js`: progress rules (API vs. manual ticks, summaries)
-- `src/components/`: UI
+The code follows Clean Architecture; [ARCHITECTURE.md](ARCHITECTURE.md) explains the layers and how they map
+onto React.
+
+- `src/domain/`: the game rules and types, pure TypeScript (progress, dependencies, builds, maps, inventory advice)
+- `src/content/`: static game data (featured goals, legendary recipes, generated indexes)
+- `src/application/`: use cases (account sync, catalogs, inventory) and the ports they use
+- `src/infrastructure/`: adapters for the GW2 API and browser storage
+- `src/ui/`: React: `main.tsx` wires everything up, `features/` holds the screens, `hooks/` the state
+- `scripts/build-reward-index.mjs`: regenerates `src/content/rewardIndex.json` and `itemUses.json` (`npm run rewards`)
 - `gw2-legendary-tracker.html`: the original single-file version, kept for now

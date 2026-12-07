@@ -1,0 +1,65 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { BitNames, Defs, TrackedEntry } from '@/domain/model';
+import { DEFAULT_TRACKED } from '@/domain/goals';
+import { neededAchievementIds, trackedGoals } from '@/application/goals';
+import { useServices } from '../services';
+import { useStoredState } from './useStoredState';
+
+/**
+ * The player's goals and the achievement definitions they need. Definitions load as goals are
+ * added; dependency discovery may ask for more, so `loading` stays true until it settles.
+ */
+export function useGoals() {
+  const services = useServices();
+  const [tracked, setTracked] = useStoredState<TrackedEntry[]>('tracked', DEFAULT_TRACKED);
+  const [defs, setDefs] = useState<Defs>({});
+  const [bitNames, setBitNames] = useState<BitNames>({});
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const allGoals = useMemo(() => trackedGoals(tracked, defs, bitNames), [tracked, defs, bitNames]);
+  const goals = useMemo(() => allGoals.filter(g => !g.paused), [allGoals]);
+  const achievementIds = useMemo(() => neededAchievementIds(allGoals), [allGoals]);
+  const idsKey = achievementIds.join(',');
+
+  const requested = useRef(new Set<number>());
+  const inFlight = useRef(0);
+  useEffect(() => {
+    const missing = achievementIds.filter(id => !requested.current.has(id));
+    if (!missing.length) return;
+    missing.forEach(id => requested.current.add(id));
+    setLoading(true);
+    inFlight.current++;
+    services.loadDefinitions(missing)
+      .then(r => {
+        setDefs(d => ({ ...d, ...r.defs }));
+        setBitNames(b => ({ ...b, ...r.bitNames }));
+        setError('');
+      })
+      .catch((err: Error) => { missing.forEach(id => requested.current.delete(id)); setError(err.message); })
+      .finally(() => { inFlight.current--; setLoading(inFlight.current > 0); });
+  }, [idsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const addGoal = useCallback((entry: TrackedEntry) => {
+    setTracked(t => (t.some(x => x.id === entry.id) ? t : [...t, entry]));
+  }, [setTracked]);
+
+  const setPaused = useCallback((id: string, paused: boolean) => {
+    setTracked(t => t.map(x => (x.id === id ? { ...x, paused } : x)));
+  }, [setTracked]);
+
+  /** Removes a goal and returns a function that puts it back where it was. */
+  const removeGoal = useCallback((id: string) => {
+    const index = tracked.findIndex(t => t.id === id);
+    const entry = tracked[index];
+    setTracked(t => t.filter(x => x.id !== id));
+    return () => setTracked(t => { const next = [...t]; next.splice(index, 0, entry); return next; });
+  }, [tracked, setTracked]);
+
+  return {
+    allGoals, goals, defs, bitNames, achievementIds, idsKey, loading, error,
+    /** True while any definition load is running; read during effects to wait for it. */
+    busy: () => inFlight.current > 0,
+    addGoal, setPaused, removeGoal,
+  };
+}

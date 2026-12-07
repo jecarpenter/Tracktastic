@@ -1,4 +1,4 @@
-// Builds src/rewardIndex.json: item id → ids of the achievements that reward that item.
+// Builds src/content/rewardIndex.json: item id → ids of the achievements that reward that item.
 // A collection step that asks for such an item depends on finishing the rewarding achievement
 // first (Aurora: Awakening's "Bloodstone Fen Hero" is the reward of Bloodstone Fen Master).
 // Run with `npm run rewards` after a game update; the API is public, so no key is needed.
@@ -17,7 +17,7 @@ const get = async path => {
 
 const ids = await get('/achievements');
 const index = {};
-// Also src/itemUses.json: which achievements ask for an item (or a skin) as a collection step,
+// Also src/content/itemUses.json: which achievements ask for an item (or a skin) as a collection step,
 // so the inventory page can say "keep this, Collection X still wants it"
 const uses = { items: {}, skins: {} };
 for (let i = 0; i < ids.length; i += 200) {
@@ -54,8 +54,8 @@ for (const id of bound) {
 const dropped = itemIds.length - bound.size + craftable.size;
 kept = Object.fromEntries(Object.entries(kept).filter(([id]) => bound.has(id) && !craftable.has(id)));
 console.log(`\nDropped ${dropped} tradeable or craftable items`);
-const out = new URL('../src/rewardIndex.json', import.meta.url);
+const out = new URL('../src/content/rewardIndex.json', import.meta.url);
 await writeFile(out, JSON.stringify(kept));
-await writeFile(new URL('../src/itemUses.json', import.meta.url), JSON.stringify(uses));
+await writeFile(new URL('../src/content/itemUses.json', import.meta.url), JSON.stringify(uses));
 console.log(`Wrote ${Object.keys(uses.items).length} collection items and ${Object.keys(uses.skins).length} collection skins`);
 console.log(`\nWrote ${Object.keys(kept).length} reward items (skipped ${Object.keys(index).length - Object.keys(kept).length} in all)`);
