@@ -1,0 +1,137 @@
+import { Avatar, Box, Chip, List, ListItem, Paper, Stack, TextField, Typography } from '@mui/material';
+import { unlockState } from '../progress';
+import { strikeSx, TickBox } from './celebrate';
+import { SourceChip, WikiButton } from './common';
+
+const WEAPON_LABEL = { LongBow: 'Longbow', ShortBow: 'Short bow', Harpoon: 'Spear', Speargun: 'Harpoon gun' };
+
+/** Elite specs and consumables on a build goal. */
+export default function UnlockList({ goal, ctx, setManualValue }) {
+  const specs = goal.unlocks.filter(u => u.kind === 'spec');
+  const items = goal.unlocks.filter(u => u.kind === 'item');
+  const masteries = goal.unlocks.filter(u => u.kind === 'mastery');
+  const crafts = goal.unlocks.filter(u => u.kind === 'craft');
+  return (
+    <>
+      {specs.length > 0 && (
+        <Section title="Elite specializations">
+          {specs.map((u, i) => <SpecRow key={u.training} u={u} goal={goal} ctx={ctx} setManualValue={setManualValue} divider={i < specs.length - 1} />)}
+        </Section>
+      )}
+      {masteries.length > 0 && (
+        <Section title="Masteries">
+          {masteries.map((u, i) => {
+            const st = unlockState(ctx, goal, u);
+            const fromApi = st.api >= u.levels;
+            return (
+              <ListItem key={u.id} divider={i < masteries.length - 1} sx={{ gap: 1.5, alignItems: 'center' }}>
+                <TickBox edge="start" size="small" color="success" checked={st.done} disabled={fromApi}
+                  onChange={e => setManualValue(st.tickKey, e.target.checked ? u.levels : 0)} />
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography><Box component="span" sx={strikeSx(st.done)}>{u.name}</Box></Typography>
+                  <Typography variant="body2" color="text.secondary">Mastery track · {u.levels} {u.levels === 1 ? 'level' : 'levels'}{st.have > 0 && !st.done ? ` · ${st.have} trained` : ''}</Typography>
+                </Box>
+                <SourceChip source={st.done ? (fromApi ? 'api' : 'manual') : ''} />
+                <WikiButton name={u.name} />
+              </ListItem>
+            );
+          })}
+        </Section>
+      )}
+      {crafts.length > 0 && (
+        <Section title="Crafting disciplines">
+          {crafts.map((u, i) => {
+            const st = unlockState(ctx, goal, u);
+            return (
+              <ListItem key={u.discipline} divider={i < crafts.length - 1} sx={{ gap: 1.5, alignItems: 'center' }}>
+                <TickBox edge="start" size="small" color="success" checked={st.done} disabled={st.source === 'api'}
+                  onChange={e => setManualValue(st.tickKey, e.target.checked)} />
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography><Box component="span" sx={strikeSx(st.done)}>{u.discipline} {u.rating}</Box></Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {st.have == null ? u.why
+                      : st.have ? `Best: ${st.have} on ${st.who}${u.why ? ` · ${u.why}` : ''}` : `No character has it yet${u.why ? ` · ${u.why}` : ''}`}
+                  </Typography>
+                </Box>
+                <SourceChip source={st.source} />
+              </ListItem>
+            );
+          })}
+        </Section>
+      )}
+      {items.length > 0 && (
+        <Section title={goal.itemsTitle || 'Food and utility'}>
+          {items.map((u, i) => <ItemRow key={u.id} u={u} goal={goal} ctx={ctx} setManualValue={setManualValue} divider={i < items.length - 1} />)}
+        </Section>
+      )}
+    </>
+  );
+}
+
+function Section({ title, children }) {
+  return (
+    <>
+      <Typography variant="overline" component="h3" color="text.secondary" sx={{ display: 'block', mt: 2.5, mb: 1, fontWeight: 700 }}>
+        {title}
+      </Typography>
+      <Paper><List disablePadding>{children}</List></Paper>
+    </>
+  );
+}
+
+function SpecRow({ u, goal, ctx, setManualValue, divider }) {
+  const st = unlockState(ctx, goal, u);
+  const detail = st.trainedOn.length
+    ? `Trained on ${st.trainedOn.join(', ')}`
+    : st.noApi ? 'Add the "builds" permission to your API key to check this automatically'
+      : `Spend hero points on a ${u.profession} to train it`;
+  return (
+    <ListItem divider={divider} sx={{ gap: 1.5, alignItems: 'center' }}>
+      <TickBox edge="start" size="small" color="success" checked={st.done} disabled={st.source === 'api'}
+        onChange={e => setManualValue(st.tickKey, e.target.checked)} />
+      <Avatar src={u.icon} alt="" variant="rounded" sx={{ width: 32, height: 32, bgcolor: 'transparent' }} />
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography>
+          <Box component="span" sx={strikeSx(st.done)}>{u.name}</Box> <Typography component="span" variant="body2" color="text.secondary">· {u.profession}</Typography>
+        </Typography>
+        <Typography variant="body2" color="text.secondary">{detail}</Typography>
+        {u.weapons?.length > 0 && (
+          <Stack direction="row" sx={{ gap: 0.5, mt: 0.5, flexWrap: 'wrap' }}>
+            {u.weapons.map(w => <Chip key={w} size="small" variant="outlined" label={`${WEAPON_LABEL[w] || w} proficiency`} />)}
+          </Stack>
+        )}
+      </Box>
+      <SourceChip source={st.source} />
+      <WikiButton name={u.name} />
+    </ListItem>
+  );
+}
+
+function ItemRow({ u, goal, ctx, setManualValue, divider }) {
+  const st = unlockState(ctx, goal, u);
+  const recipe = u.recipe;
+  return (
+    <ListItem divider={divider} sx={{ gap: 1.5, alignItems: 'center', flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
+      {u.icon && <Avatar src={u.icon} alt="" variant="rounded" sx={{ width: 32, height: 32, bgcolor: 'transparent' }} />}
+      <Box sx={{ flex: '1 1 200px', minWidth: 0 }}>
+        <Typography sx={st.done ? { color: 'text.secondary', textDecoration: 'line-through' } : null}>{u.name}</Typography>
+        {u.effect && <Typography variant="body2" color="text.secondary">{u.effect}</Typography>}
+        {recipe && (
+          <Typography variant="caption" color="text.secondary">
+            {recipe.disciplines.join(' / ')} {recipe.rating}
+            {recipe.learned ? (st.learned == null ? ' · recipe sheet needed' : st.learned ? ' · recipe learned' : ' · recipe not learned yet') : ''}
+          </Typography>
+        )}
+      </Box>
+      <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+        <Typography sx={{ fontVariantNumeric: 'tabular-nums' }} color={st.done ? 'success.main' : 'text.secondary'}>
+          {st.have == null ? '—' : st.have.toLocaleString()} /
+        </Typography>
+        <TextField size="small" type="number" aria-label={`Target for ${u.name}`} value={st.need} sx={{ width: 84 }}
+          slotProps={{ htmlInput: { min: 1 } }}
+          onChange={e => setManualValue(st.needKey, Math.max(1, +e.target.value || 1))} />
+      </Stack>
+      <WikiButton name={u.name} />
+    </ListItem>
+  );
+}
