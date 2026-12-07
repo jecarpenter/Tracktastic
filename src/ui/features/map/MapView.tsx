@@ -182,9 +182,8 @@ function ObjectiveRow({ o, ctx, setManualValue, onMove }: RowActions & { o: Obje
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant="body2"><Box component="span" sx={strikeSx(leaving)}>{o.name}</Box></Typography>
         {o.hint && o.hint !== o.name && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{o.hint}</Typography>}
-        {how && <Typography variant="caption" color="text.disabled">Placed here: {how}</Typography>}
       </Box>
-      <Tooltip title="Move to another map">
+      <Tooltip title={how ? `Placed here: ${how}. Move to another map` : 'Move to another map'}>
         <IconButton size="small" aria-label="Move to another map" onClick={() => onMove(o)}><EditLocationIcon fontSize="small" /></IconButton>
       </Tooltip>
       <WikiButton name={o.name} />
