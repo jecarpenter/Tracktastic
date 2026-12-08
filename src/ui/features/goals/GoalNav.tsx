@@ -2,6 +2,7 @@ import { Box, Button, Chip, Collapse, List, ListItemButton, ListItemText, Paper,
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import TuneIcon from '@mui/icons-material/Tune';
 import Inventory2Icon from '@mui/icons-material/Inventory2Outlined';
+import HomeIcon from '@mui/icons-material/HomeOutlined';
 import MapIcon from '@mui/icons-material/MapOutlined';
 import BackpackIcon from '@mui/icons-material/BackpackOutlined';
 import type { Goal, ProgressContext } from '@/domain/model';
@@ -9,7 +10,7 @@ import { groupGoals } from '@/domain/goals';
 import { goalSummary } from '@/domain/progress';
 import { useStoredState } from '../../hooks/useStoredState';
 import { Progress } from '../../shared/common';
-import { INVENTORY_VIEW, MAP_VIEW, MATERIALS_VIEW } from '../../views';
+import { HOME_VIEW, INVENTORY_VIEW, MAP_VIEW, MATERIALS_VIEW } from '../../views';
 
 
 /** Sidebar on wide screens, scrollable tabs on phones. */
@@ -30,6 +31,10 @@ export default function GoalNav({ goals, ctx, active, onSelect, onManage, paused
     <>
       <Paper component="nav" sx={{ display: { xs: 'none', md: 'block' }, position: 'sticky', top: 80, overflow: 'hidden' }}>
         <List disablePadding>
+          <ListItemButton selected={active === HOME_VIEW} onClick={() => onSelect(HOME_VIEW)} sx={{ borderBottom: 1, borderColor: 'divider', py: 1 }}>
+            <HomeIcon fontSize="small" sx={{ mr: 1.5, color: 'primary.main' }} />
+            <ListItemText primary="Home" slotProps={{ primary: { sx: { fontWeight: 600 } } }} sx={{ my: 0 }} />
+          </ListItemButton>
           <ListItemButton selected={active === MAP_VIEW} onClick={() => onSelect(MAP_VIEW)} sx={{ borderBottom: 1, borderColor: 'divider', py: 1.25 }}>
             <MapIcon fontSize="small" sx={{ mr: 1.5, color: 'primary.main' }} />
             <ListItemText primary="By map" secondary="Everything left, map by map" slotProps={{ primary: { sx: { fontWeight: 600 } } }} sx={{ my: 0 }} />
@@ -84,6 +89,7 @@ export default function GoalNav({ goals, ctx, active, onSelect, onManage, paused
 
       <Stack direction="row" sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center', borderBottom: 1, borderColor: 'divider' }}>
         <Tabs value={active || false} onChange={(_, v: string) => onSelect(v)} variant="scrollable" allowScrollButtonsMobile sx={{ flex: 1, minWidth: 0 }}>
+          <Tab value={HOME_VIEW} label="Home" />
           <Tab value={MAP_VIEW} label="By map" />
           <Tab value={INVENTORY_VIEW} label="Inventory" />
           {ordered.map(g => <Tab key={g.id} value={g.id} label={g.name} />)}

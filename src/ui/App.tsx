@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
-  Alert, AppBar, Box, Button, Card, CardContent, Container, IconButton, Link, Snackbar, Toolbar, Tooltip, Typography,
+  Alert, AppBar, Box, Button, Container, IconButton, Link, Snackbar, Toolbar, Tooltip, Typography,
 } from '@mui/material';
-import AddIcon from '@mui/icons-material/Add';
-import TuneIcon from '@mui/icons-material/Tune';
 import PersonIcon from '@mui/icons-material/PersonOutlined';
 import SyncIcon from '@mui/icons-material/Sync';
 import type { Goal, ProgressContext, TrackedEntry } from '@/domain/model';
@@ -12,7 +10,8 @@ import { useServices } from './services';
 import { useGoals } from './hooks/useGoals';
 import { useAccount } from './hooks/useAccount';
 import { useStoredRecord } from './hooks/useStoredRecord';
-import { INVENTORY_VIEW, MAP_VIEW, MATERIALS_VIEW } from './views';
+import { HOME_VIEW, INVENTORY_VIEW, MAP_VIEW, MATERIALS_VIEW } from './views';
+import HomePage from './features/home/HomePage';
 import Scenery from './shared/Scenery';
 import KeyPanel from './features/account/KeyPanel';
 import GoalNav from './features/goals/GoalNav';
@@ -42,9 +41,8 @@ export default function App() {
   const hasMaterials = goals.filter(g => g.materials).length > 1;
   const [view, setView] = useState<string | null>(() => viewFromHash() || store.get<string | null>('view', null));
   const activeView = (view === MATERIALS_VIEW && hasMaterials) || ((view === MAP_VIEW || view === INVENTORY_VIEW) && goals.length) ? view
-    : goals.some(g => g.id === view) ? view : goals[0]?.id || null;
+    : goals.some(g => g.id === view) ? view : view === HOME_VIEW || !view ? HOME_VIEW : goals[0]?.id || HOME_VIEW;
   useEffect(() => {
-    if (!activeView) return;
     store.set('view', activeView);
     if (viewFromHash() !== activeView) window.location.hash = '/' + activeView;
   }, [store, activeView]);
@@ -77,6 +75,10 @@ export default function App() {
   const undoNotice = () => { notice?.undo(); setNotice(null); };
 
   const syncNow = async () => { if (!(await sync())) setAccountOpen(true); };
+  // Syncing from the account dialog closes it and lands on Home, where every goal's progress shows
+  const connect = async () => {
+    if (await sync()) { setAccountOpen(false); setView(HOME_VIEW); }
+  };
 
   const wardrobeTotals = useSyncExternalStore(catalogs.subscribeWardrobeTotals, catalogs.wardrobeTotals);
   const ctx = useMemo<ProgressContext>(
@@ -84,6 +86,11 @@ export default function App() {
     [defs, account, manual, loading, wardrobeTotals],
   );
   const activeGoal = goals.find(g => g.id === activeView);
+  const home = (
+    <HomePage goals={allGoals} ctx={ctx} connected={!!account} accountName={account?.name}
+      onAddGoal={() => setManage({ open: true, tab: 'featured' })} onConnect={() => setAccountOpen(true)}
+      onOpen={setView} onTrack={(ids, on) => ids.forEach(id => setPaused(id, !on))} />
+  );
 
   return (
     <>
@@ -94,14 +101,22 @@ export default function App() {
         ...theme.applyStyles('dark', { backgroundColor: 'rgba(11, 13, 18, .62)', borderColor: 'rgba(224, 179, 84, .18)' }),
       })}>
         <Toolbar>
-          <Typography variant="h6" component="h1" sx={theme => ({
-            flex: 1, fontWeight: 700, fontSize: 22, letterSpacing: 1,
-            background: 'linear-gradient(180deg, #b8862c, #7a520c)',
-            WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
-            ...theme.applyStyles('dark', { background: 'linear-gradient(180deg, #fbe7ae 10%, #d9a441 60%, #a8741f)', WebkitBackgroundClip: 'text', backgroundClip: 'text' }),
-          })}>
-            Tracktastic
-          </Typography>
+          <Box sx={{ flex: 1 }}>
+            <Link href={`#/${HOME_VIEW}`} underline="none" onClick={() => setView(HOME_VIEW)} aria-label="Tracktastic home"
+              sx={{ display: 'inline-flex', alignItems: 'center' }}>
+              <Typography variant="h6" component="h1" sx={theme => ({
+                fontWeight: 700, fontSize: 22, letterSpacing: 1,
+                background: 'linear-gradient(180deg, #b8862c, #7a520c)',
+                WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
+                ...theme.applyStyles('dark', { background: 'linear-gradient(180deg, #fbe7ae 10%, #d9a441 60%, #a8741f)', WebkitBackgroundClip: 'text', backgroundClip: 'text' }),
+              })}>
+                Tracktastic
+              </Typography>
+              <Box component="img" src={`${import.meta.env.BASE_URL}event-flag.png`} alt=""
+                // Pulled in over the title's trailing letter spacing and the image's empty margin, so it reads as part of the word
+                sx={{ width: 30, height: 30, display: 'block', ml: '-6px', mt: '-4px' }} />
+            </Link>
+          </Box>
           {account && apiKey.trim() && (
             <Tooltip title={`Synced ${account.syncedAt.toLocaleTimeString()}`}>
               <span>
@@ -124,35 +139,13 @@ export default function App() {
         {loadError && <Alert severity="error" sx={{ mb: 2 }}>Could not load achievement data from the GW2 API: {loadError}</Alert>}
 
         {goals.length === 0 ? (
-          <Card sx={{ maxWidth: 560, mx: 'auto', mt: 6, textAlign: 'center' }}>
-            {allGoals.length === 0 ? (
-              <CardContent sx={{ py: 5 }}>
-                <Typography variant="h5" sx={{ fontWeight: 700 }}>What are you working toward?</Typography>
-                <Typography color="text.secondary" sx={{ mt: 1, mb: 3 }}>
-                  Pick a legendary, a mount or any set of achievements, and Tracktastic will keep a checklist of what's left.
-                </Typography>
-                <Button variant="contained" size="large" startIcon={<AddIcon />} onClick={() => setManage({ open: true, tab: 'featured' })}>
-                  Add your first goal
-                </Button>
-              </CardContent>
-            ) : (
-              <CardContent sx={{ py: 5 }}>
-                <Typography variant="h5" sx={{ fontWeight: 700 }}>Nothing is being tracked right now</Typography>
-                <Typography color="text.secondary" sx={{ mt: 1, mb: 3 }}>
-                  All {allGoals.length} of your goals are paused. Switch some back on to see them here and on the map.
-                </Typography>
-                <Button variant="contained" size="large" startIcon={<TuneIcon />} onClick={() => setManage({ open: true, tab: 'mine' })}>
-                  Manage goals
-                </Button>
-              </CardContent>
-            )}
-          </Card>
+          <Box component="main" sx={{ maxWidth: 960, mx: 'auto' }}>{home}</Box>
         ) : (
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '260px minmax(0, 1fr)' }, gap: 3, alignItems: 'start' }}>
             <GoalNav goals={goals} ctx={ctx} active={activeView} onSelect={setView}
               onManage={() => setManage({ open: true, tab: 'mine' })} pausedCount={allGoals.length - goals.length} showMaterials={hasMaterials} />
             <Box component="main" sx={{ minWidth: 0 }}>
-              {activeView === MAP_VIEW ? (
+              {activeView === HOME_VIEW ? home : activeView === MAP_VIEW ? (
                 <MapView goals={goals} ctx={ctx} bitNames={bitNames} setManualValue={setManualValue}
                   overrides={mapOverrides} setOverride={setMapOverride} />
               ) : activeView === INVENTORY_VIEW ? (
@@ -188,7 +181,7 @@ export default function App() {
       <KeyPanel
         open={accountOpen} onClose={() => setAccountOpen(false)}
         apiKey={apiKey} setApiKey={setApiKey} remember={remember} setRemember={setRemember}
-        onSync={syncNow} syncing={syncing} account={account} error={syncError}
+        onSync={connect} syncing={syncing} account={account} error={syncError}
       />
       <ManageGoalsDialog
         open={manage.open} tab={manage.tab} onTab={tab => setManage(m => ({ ...m, tab }))}

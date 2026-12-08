@@ -4,7 +4,8 @@ import type { Goal, TrackedEntry } from './model';
 // definition for goals the player built: { id, type: 'custom', name, subtitle, sections }.
 // Either can carry `paused: true` to keep the goal without actively tracking it.
 
-export const DEFAULT_TRACKED: TrackedEntry[] = [{ id: 'aurora', type: 'featured' }, { id: 'vision', type: 'featured' }];
+/** New visitors start with nothing tracked and land on the home page. */
+export const DEFAULT_TRACKED: TrackedEntry[] = [];
 
 /** The full goal for a stored entry, or null if a featured goal no longer exists. */
 export function resolveGoal(entry: TrackedEntry, featured: ReadonlyMap<string, Goal>): Goal | null {
