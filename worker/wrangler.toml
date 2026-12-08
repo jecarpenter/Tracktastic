@@ -1,0 +1,13 @@
+# Tracktastic's sync service on Cloudflare Workers. Deploy from this folder: npx wrangler deploy
+name = "tracktastic-sync"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Sites allowed to call the service: the hosted app and local development
+ALLOWED_ORIGINS = "https://jecarpenter.github.io,http://localhost:5173,http://localhost:4173"
+
+# One small JSON document per GW2 account (the id comes from `npx wrangler kv namespace create SYNC`)
+[[kv_namespaces]]
+binding = "SYNC"
+id = "b18c9e9b2cb84328a7a3e66eba52b54f"

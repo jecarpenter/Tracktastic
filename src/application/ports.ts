@@ -18,3 +18,26 @@ export interface KeyValueStore {
   set(key: string, value: unknown): void;
   remove(key: string): void;
 }
+
+/** One account's synced data and when it last changed (ms since 1970). */
+export interface SavedData { data: Record<string, unknown>; updatedAt: number }
+
+/**
+ * Tracktastic's sync service, which keeps one SavedData per GW2 account. Every call carries a
+ * short-lived GW2 subtoken, which the service checks with the GW2 API to learn the account.
+ */
+export interface SyncServer {
+  /** The account's saved data, or null if nothing is saved yet. */
+  load(token: string): Promise<SavedData | null>;
+  /**
+   * Saves the data and returns what the service now holds. That is the service's own newer copy
+   * when another device saved more recently (the newest copy wins).
+   * `keepalive` lets the request finish while the page closes.
+   */
+  save(token: string, saved: SavedData, keepalive?: boolean): Promise<SavedData>;
+  /** Deletes the account's saved data. */
+  remove(token: string): Promise<void>;
+}
+
+/** Thrown by a SyncServer when the service doesn't accept the token. */
+export class SyncAuthError extends Error {}

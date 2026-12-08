@@ -10,6 +10,7 @@ import { useServices } from './services';
 import { useGoals } from './hooks/useGoals';
 import { useAccount } from './hooks/useAccount';
 import { useStoredRecord } from './hooks/useStoredRecord';
+import { useCloudSync } from './hooks/useCloudSync';
 import { HOME_VIEW, INVENTORY_VIEW, MAP_VIEW, MATERIALS_VIEW } from './views';
 import HomePage from './features/home/HomePage';
 import Scenery from './shared/Scenery';
@@ -33,6 +34,7 @@ export default function App() {
   const {
     apiKey, setApiKey, remember, setRemember, account, syncing, error: syncError, sync,
   } = useAccount({ achievementIds, idsKey, loading, isBusy: busy });
+  const cloud = useCloudSync(account, apiKey);
   const [manual, setManualValue] = useStoredRecord<number | boolean>('manual');
   const [mapOverrides, setMapOverride] = useStoredRecord<MapId>('mapOverrides');
   const [accountOpen, setAccountOpen] = useState(false);
@@ -169,7 +171,7 @@ export default function App() {
 
         <Typography variant="body2" color="text.secondary" sx={{ mt: 5 }}>
           Account data from the API can lag a few minutes behind the game. Ticks marked API come from your account;
-          manual ticks are saved in this browser only. Data from the{' '}
+          manual ticks are saved in this browser, and to your account when sync is on. Data from the{' '}
           <Link href="https://wiki.guildwars2.com/wiki/API:Main" target="_blank" rel="noopener">Guild Wars 2 API</Link> and wiki.
         </Typography>
         <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1, opacity: 0.8 }}>
@@ -181,7 +183,7 @@ export default function App() {
       <KeyPanel
         open={accountOpen} onClose={() => setAccountOpen(false)}
         apiKey={apiKey} setApiKey={setApiKey} remember={remember} setRemember={setRemember}
-        onSync={connect} syncing={syncing} account={account} error={syncError}
+        onSync={connect} syncing={syncing} account={account} error={syncError} cloud={cloud}
       />
       <ManageGoalsDialog
         open={manage.open} tab={manage.tab} onTab={tab => setManage(m => ({ ...m, tab }))}

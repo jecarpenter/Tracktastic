@@ -80,6 +80,8 @@ export interface Bag { label: string; itemId?: number; slots: (BagSlot | null)[]
 export interface AccountSnapshot {
   /** The GW2 account name, e.g. "Name.1234". */
   name: string;
+  /** The account's permanent id, the same for every API key; what synced data is saved under. */
+  accountId?: string;
   missing: string[];
   syncedAt: Date;
   progress: Record<number, AchievementProgress> | null;

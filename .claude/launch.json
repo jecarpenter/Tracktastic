@@ -12,6 +12,12 @@
       "runtimeExecutable": "C:\\Program Files\\nodejs\\node.exe",
       "runtimeArgs": ["node_modules/vite/bin/vite.js", "preview", "--base", "/Tracktastic/", "--port", "4173", "--strictPort"],
       "port": 4173
+    },
+    {
+      "name": "sync-worker",
+      "runtimeExecutable": "C:\\Program Files\\nodejs\\node.exe",
+      "runtimeArgs": ["worker/node_modules/wrangler/bin/wrangler.js", "dev", "--config", "worker/wrangler.toml", "--port", "8787", "--local"],
+      "port": 8787
     }
   ]
 }

@@ -19,7 +19,7 @@ const noFrameworks = [
 ];
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'gw2-legendary-tracker.html'] },
+  { ignores: ['dist', 'node_modules', 'worker/node_modules', 'worker/.wrangler', 'gw2-legendary-tracker.html'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -38,6 +38,12 @@ export default tseslint.config(
   // The UI talks to the outside world only through application services. main.tsx is the
   // composition root, the one place that wires the real adapters in.
   { files: ['src/ui/**'], ignores: ['src/ui/main.tsx'], rules: { 'no-restricted-imports': forbid(['infrastructure']) } },
+  // The sync service runs on Cloudflare Workers, apart from the app
+  {
+    files: ['worker/src/**/*.ts'],
+    languageOptions: { globals: globals.serviceworker },
+    rules: { '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }] },
+  },
   {
     files: ['scripts/**/*.mjs', '*.config.{js,ts}'],
     languageOptions: { globals: globals.node },

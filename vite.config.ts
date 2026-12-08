@@ -10,5 +10,5 @@ export default defineConfig({
   // Native file events were being missed on this machine, so the dev server kept serving stale
   // modules after edits. Polling notices every change.
   server: { watch: { usePolling: true, interval: 300 } },
-  test: { include: ['src/**/*.test.ts'] },
+  test: { include: ['src/**/*.test.ts', 'worker/src/**/*.test.ts'] },
 });

@@ -6,12 +6,13 @@ import '@fontsource/cinzel/700.css';
 import { createServices } from '@/application/services';
 import { gw2Http } from '@/infrastructure/gw2Http';
 import { localStore } from '@/infrastructure/localStore';
+import { createSyncHttp } from '@/infrastructure/syncHttp';
 import { ServicesProvider } from './services';
 import { theme } from './theme';
 import App from './App';
 
 // The composition root: the one place that picks the real adapters and hands them to the app.
-const services = createServices(gw2Http, localStore);
+const services = createServices(gw2Http, localStore, createSyncHttp());
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -103,8 +103,8 @@ function Welcome({ connected, onAddGoal, onConnect }: { connected: boolean; onAd
       <Stack direction="row" sx={{ gap: 1.5, alignItems: 'flex-start', mt: 3, color: 'text.secondary' }}>
         <LockIcon fontSize="small" sx={{ mt: 0.25 }} />
         <Typography variant="body2">
-          No sign-up and no server: your goals and ticks are saved in this browser, and your API key is only ever sent
-          to api.guildwars2.com.
+          No sign-up: your goals and ticks are saved in this browser, and once you connect, to your GW2 account so they
+          follow you to other browsers (you can switch that off). Your API key is only ever sent to api.guildwars2.com.
         </Typography>
       </Stack>
     </Box>
