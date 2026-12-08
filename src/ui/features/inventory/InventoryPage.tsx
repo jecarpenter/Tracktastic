@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, CircularProgress, Dialog, DialogContent,
-  DialogTitle, IconButton, InputAdornment, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  DialogTitle, FormControlLabel, IconButton, InputAdornment, MenuItem, Stack, Switch, TextField, ToggleButton,
+  ToggleButtonGroup, Typography,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import SearchIcon from '@mui/icons-material/Search';
@@ -38,6 +39,7 @@ export default function InventoryPage({ account, apiKey, goals, ctx }: Props) {
   const [filter, setFilter] = useState<Filter>('all');
   const [place, setPlace] = useState('carried');
   const [pickedBagPlace, setBagPlace] = useStoredState<string>('inventoryBags', '');
+  const [combined, setCombined] = useStoredState('inventoryCombined', false);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('verdict');
   const [shown, setShown] = useState(PAGE);
@@ -154,9 +156,13 @@ export default function InventoryPage({ account, apiKey, goals, ctx }: Props) {
               onChange={e => { setQuery(e.target.value); reset(); }} sx={{ flex: 1 }}
               slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
             {mode === 'bags' ? (
-              <TextField select size="small" label="Bags of" value={bagPlace} onChange={e => setBagPlace(e.target.value)} sx={{ minWidth: 220 }}>
-                {bagPlaces.map(p => <MenuItem key={p} value={p}>{p}</MenuItem>)}
-              </TextField>
+              <>
+                <TextField select size="small" label="Bags of" value={bagPlace} onChange={e => setBagPlace(e.target.value)} sx={{ minWidth: 220 }}>
+                  {bagPlaces.map(p => <MenuItem key={p} value={p}>{p}</MenuItem>)}
+                </TextField>
+                <FormControlLabel sx={{ mx: 0, flex: 'none' }} label="Combine bags"
+                  control={<Switch size="small" checked={combined} onChange={e => setCombined(e.target.checked)} />} />
+              </>
             ) : (
               <>
                 <TextField select size="small" label="Where" value={place} onChange={e => { setPlace(e.target.value); reset(); }} sx={{ minWidth: 200 }}>
@@ -175,7 +181,7 @@ export default function InventoryPage({ account, apiKey, goals, ctx }: Props) {
 
           {mode === 'bags' ? (
             bagPlaces.length ? (
-              <BagGrid bags={bags?.[bagPlace] || []} rows={rowById} items={info.items} lit={matches} onSelect={setSelected} />
+              <BagGrid bags={bags?.[bagPlace] || []} combined={combined} title={bagPlace === 'Bank' ? 'Bank' : `${bagPlace}'s bags`} rows={rowById} items={info.items} lit={matches} onSelect={setSelected} />
             ) : (
               <Alert severity="info">No bags to show. Bags need a key with both the "inventories" and "characters" permissions.</Alert>
             )

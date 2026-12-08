@@ -8,6 +8,9 @@ const SLOT = 46;
 
 interface Props {
   bags: Bag[];
+  /** Show every bag's slots as one grid, in order, under `title`. */
+  combined?: boolean;
+  title?: string;
   rows: ReadonlyMap<number, InventoryRow>;
   items: Record<number, Item>;
   /** Slots this returns false for are dimmed, so a filter shows where its items sit. */
@@ -16,11 +19,12 @@ interface Props {
 }
 
 /** A character's bags (or the bank) laid out slot by slot like the game's inventory, with advice on hover. */
-export default function BagGrid({ bags, rows, items, lit, onSelect }: Props) {
+export default function BagGrid({ bags, combined, title = 'All bags', rows, items, lit, onSelect }: Props) {
+  const shown: Bag[] = combined && bags.length > 1 ? [{ label: title, slots: bags.flatMap(b => b.slots) }] : bags;
   return (
     <Paper sx={{ p: { xs: 1.5, sm: 2 }, bgcolor: 'rgba(10, 11, 15, .55)' }}>
       <Stack sx={{ gap: 2 }}>
-        {bags.map((bag, b) => {
+        {shown.map((bag, b) => {
           const used = bag.slots.filter(Boolean).length;
           const bagItem = bag.itemId ? items[bag.itemId] : undefined;
           return (
