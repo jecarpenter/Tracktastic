@@ -10,6 +10,7 @@ import { ownKey, wardrobeState, wardrobeSummary, wishKey } from '@/domain/wardro
 import { unitPrice, type Price } from '@/domain/cost';
 import { coins } from '@/domain/inventory';
 import { wardrobeCollection } from '@/content/wardrobe';
+import { wardrobeIcon } from '@/application/catalogs';
 import { useServices } from '../../services';
 import { useLoad } from '../../hooks/useLoad';
 import { strikeSx, TickBox } from '../../shared/celebrate';
@@ -118,7 +119,7 @@ export default function WardrobeList({ goal, ctx, setManualValue }: GoalViewProp
                   />
                   {e.color
                     ? <Box sx={{ width: 32, height: 32, flex: 'none', borderRadius: 1, bgcolor: e.color, border: 1, borderColor: 'divider' }} />
-                    : <Avatar src={e.icon} alt="" variant="rounded" sx={{ width: 32, height: 32, bgcolor: 'transparent' }} />}
+                    : <Avatar src={wardrobeIcon(e)} alt="" variant="rounded" sx={{ width: 32, height: 32, bgcolor: 'transparent' }} />}
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography noWrap><Box component="span" sx={strikeSx(!!src)}>{e.name}</Box></Typography>
                     {(e.tag || e.hint) && (

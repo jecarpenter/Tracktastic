@@ -59,7 +59,7 @@ export interface Item {
 
 export type WardrobeType =
   | 'gliders' | 'minis' | 'finishers' | 'outfits' | 'mountSkins' | 'novelties' | 'dyes'
-  | 'mailCarriers' | 'jadebots' | 'skiffs' | 'titles';
+  | 'mailCarriers' | 'jadebots' | 'skiffs' | 'titles' | 'skins';
 
 /** One stack of an item and where it sits: a character name, Bank, Shared slots or Material storage. */
 export interface Stack { id: number; count: number; where: string; binding: string; skin?: number }

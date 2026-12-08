@@ -102,8 +102,8 @@ function Welcome({ connected, onAddGoal, onConnect }: { connected: boolean; onAd
         <Feature icon={<BackpackIcon />} title="Inventory advice">
           Your bags and bank laid out like the game, showing which items a goal still needs and which you can let go.
         </Feature>
-        <Feature icon={<Inventory2Icon />} title="Materials">
-          One combined list of the crafting materials every goal you track still needs.
+        <Feature icon={<Inventory2Icon />} title="Shopping list">
+          Every legendary broken down to what to buy, craft and earn, with Trading Post prices, in one shopping list across your goals.
         </Feature>
       </Box>
 

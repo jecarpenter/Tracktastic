@@ -19,7 +19,7 @@ import KeyPanel from './features/account/KeyPanel';
 import AccountStats from './features/account/AccountStats';
 import { GoalsPanel, MobileNav, PageNav } from './features/goals/GoalNav';
 import GoalPage from './features/goals/GoalPage';
-import MaterialsTable from './features/goals/MaterialsTable';
+import RecipePlanner, { goalRecipeItem } from './features/goals/RecipePlanner';
 import InventoryPage from './features/inventory/InventoryPage';
 import MapView from './features/map/MapView';
 import TodayPage from './features/today/TodayPage';
@@ -30,7 +30,7 @@ const viewFromHash = () => decodeURIComponent(window.location.hash.replace(/^#\/
 
 /** The page shell: header, goal navigation and whichever view is open. State lives in the hooks. */
 export default function App() {
-  const { store, catalogs } = useServices();
+  const { catalogs } = useServices();
   const {
     allGoals, goals, defs, bitNames, achievementIds, idsKey, loading, error: loadError, busy,
     addGoal: trackGoal, setPaused, removeGoal: untrackGoal,
@@ -44,19 +44,24 @@ export default function App() {
   const [accountOpen, setAccountOpen] = useState(false);
 
   // ----- which view is open; it lives in the URL hash so links and the back button work -----
-  const hasMaterials = goals.filter(g => g.materials).length > 1;
+  // All materials adds up the shopping lists of the goals that make an item, once there are two
+  const recipeGoals = goals.filter(g => goalRecipeItem(g));
+  const hasMaterials = recipeGoals.length > 1;
   // The side navigation appears once there's something to navigate: goals, or a connected account
   const hasNav = goals.length > 0 || !!account;
-  const [view, setView] = useState<string | null>(() => viewFromHash() || store.get<string | null>('view', null));
+  // The site's bare address opens Home; only a page named in the URL opens that page
+  const [view, setView] = useState<string | null>(viewFromHash);
   const activeView = (view === MATERIALS_VIEW && hasMaterials) || (view === MAP_VIEW && goals.length) || (view === INVENTORY_VIEW && hasNav)
     || view === TODAY_VIEW || view === COLLECTIONS_VIEW ? view
     : goals.some(g => g.id === view) ? view : view === HOME_VIEW || !view ? HOME_VIEW : goals[0]?.id || HOME_VIEW;
   useEffect(() => {
-    store.set('view', activeView);
-    if (viewFromHash() !== activeView) window.location.hash = '/' + activeView;
-  }, [store, activeView]);
+    if (viewFromHash() === activeView) return;
+    // Filling in a bare address replaces it, so Back doesn't land on the same page twice
+    if (!viewFromHash()) window.history.replaceState(null, '', '#/' + activeView);
+    else window.location.hash = '/' + activeView;
+  }, [activeView]);
   useEffect(() => {
-    const onHash = () => { const v = viewFromHash(); if (v) setView(v); };
+    const onHash = () => setView(viewFromHash() || HOME_VIEW);
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -119,6 +124,13 @@ export default function App() {
   const connect = async () => {
     if (await sync()) { setAccountOpen(false); setView(HOME_VIEW); }
   };
+  // If the account connects by itself while the dialog is open (the sync a remembered key starts on
+  // load), there's nothing left to do there, so it closes. Opened while already connected, it stays.
+  const [wasConnected, setWasConnected] = useState(!!account);
+  if (wasConnected !== !!account) {
+    setWasConnected(!!account);
+    if (account) setAccountOpen(false);
+  }
 
   const wardrobeTotals = useSyncExternalStore(catalogs.subscribeWardrobeTotals, catalogs.wardrobeTotals);
   const ctx = useMemo<ProgressContext>(
@@ -220,11 +232,11 @@ export default function App() {
               ) : activeView === MATERIALS_VIEW ? (
                 <>
                   <Typography variant="h5" component="h2" sx={{ fontWeight: 700 }}>All materials</Typography>
-                  <Typography color="text.secondary" sx={{ mb: 2 }}>
-                    What every tracked goal needs together. Mystic Clovers come from forging Mystic Coins, Ectoplasm,
-                    Obsidian Shards and Spirit Shards, and that cost isn't listed here.
+                  <Typography color="text.secondary">
+                    One shopping list for {recipeGoals.map(g => g.name).join(', ')}, drawing on what you have only once.
+                    Choices you make in a recipe tree apply here and on each goal.
                   </Typography>
-                  <MaterialsTable goals={goals.filter(g => g.materials)} ctx={ctx} />
+                  <RecipePlanner goals={recipeGoals} ctx={ctx} />
                 </>
               ) : activeGoal && (
                 <GoalPage key={activeGoal.id} goal={activeGoal} ctx={ctx} bitNames={bitNames}

@@ -19,7 +19,8 @@ export async function loadInventoryInfo(api: Gw2Api, catalogs: Catalogs, loadPri
     import('@/content/itemUses.json'),
     api.getWithKey<AchievementProgress[]>('/account/achievements', key).catch(() => null),
     api.getWithKey<number[]>('/account/skins', key).then(l => new Set(l)).catch(() => null),
-    Promise.all(WARDROBE.map(w => catalogs.wardrobeCatalog(w.type).then(list => [w.type, list] as const).catch(() => [w.type, []] as const))),
+    // Skins have no unlock items listed, and their catalog is large, so they're left out
+    Promise.all(WARDROBE.filter(w => w.type !== 'skins').map(w => catalogs.wardrobeCatalog(w.type).then(list => [w.type, list] as const).catch(() => [w.type, []] as const))),
     // Which items material storage takes (crafting parts like insignias don't go in)
     api.get<{ items: number[] }[]>('/materials?ids=all').then(cats => new Set(cats.flatMap(c => c.items))).catch(() => null),
   ]);

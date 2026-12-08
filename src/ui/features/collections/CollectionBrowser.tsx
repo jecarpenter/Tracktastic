@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  Avatar, Box, Button, ButtonBase, InputAdornment, Paper, Skeleton, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  Avatar, Box, Button, ButtonBase, InputAdornment, MenuItem, Paper, Skeleton, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
   alpha,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
@@ -11,9 +11,10 @@ import BotIcon from '@mui/icons-material/SmartToyOutlined';
 import CollectionsIcon from '@mui/icons-material/CollectionsBookmarkOutlined';
 import type { ProgressContext, WardrobeType } from '@/domain/model';
 import { wardrobeState, wishKey } from '@/domain/wardrobe';
+import { fromSources, skinKind, SOURCE_KINDS, type SkinKind, type SourceKind } from '@/domain/sources';
 import { unitPrice, type Price } from '@/domain/cost';
 import { coins } from '@/domain/inventory';
-import type { WardrobeEntry } from '@/application/catalogs';
+import { wardrobeIcon, type WardrobeEntry } from '@/application/catalogs';
 import { wardrobeCollection } from '@/content/wardrobe';
 import { useServices } from '../../services';
 import { useLoad } from '../../hooks/useLoad';
@@ -21,6 +22,16 @@ import type { SetManual } from '../../types';
 import EntryDialog from './EntryDialog';
 
 const PAGE = 120;
+const SOURCE_LABEL: Record<SourceKind, [string, string]> = {
+  vendor: ['Vendors', 'Sold by a vendor outside festivals, for any currency'],
+  festival: ['Festivals', 'From a festival vendor or achievement'],
+  craft: ['Crafting', 'Made at a crafting station or the Mystic Forge'],
+  achievement: ['Achievements', 'Rewarded by an achievement'],
+};
+const SKIN_KINDS: [SkinKind, string][] = [
+  ['all', 'All skins'], ['light', 'Light armor'], ['medium', 'Medium armor'], ['heavy', 'Heavy armor'],
+  ['town', 'Town clothes'], ['weapon', 'Weapons'], ['back', 'Back items'],
+];
 type Show = 'missing' | 'all' | 'have' | 'wish';
 
 /** The cheapest price, now, of any item that unlocks the entry; Infinity when none can be bought. */
@@ -30,7 +41,7 @@ export const bestPrice = (items: number[] | undefined, prices: Record<number, Pr
 /** The entry's picture: its icon, a dye's colour, or a stand-in for collections without icons. */
 export function EntryIcon({ type, entry, size }: { type: WardrobeType; entry: WardrobeEntry; size: number }) {
   if (entry.color) return <Box sx={{ width: size, height: size, flex: 'none', borderRadius: 1.5, bgcolor: entry.color, border: 1, borderColor: 'divider' }} />;
-  if (entry.icon) return <Avatar src={entry.icon} alt="" variant="rounded" sx={{ width: size, height: size, bgcolor: 'transparent' }} />;
+  if (entry.icon) return <Avatar src={wardrobeIcon(entry)} alt="" variant="rounded" sx={{ width: size, height: size, bgcolor: 'transparent' }} />;
   const Icon = type === 'titles' ? TitleIcon : type === 'jadebots' ? BotIcon : CollectionsIcon;
   return (
     <Box sx={{ width: size, height: size, flex: 'none', borderRadius: 1.5, display: 'grid', placeItems: 'center', bgcolor: 'action.hover', color: 'primary.main' }}>
@@ -43,7 +54,7 @@ interface Props { type: WardrobeType; ctx: ProgressContext; setManualValue: SetM
 
 /** One collection as a grid of tiles; a tile opens how to get that entry. */
 export default function CollectionBrowser({ type, ctx, setManualValue }: Props) {
-  const { catalogs, loadPrices } = useServices();
+  const { catalogs, loadPrices, loadCollectionSources } = useServices();
   const collection = wardrobeCollection(type);
   const { data: catalog, error } = useLoad(() => catalogs.wardrobeCatalog(type), [type]);
   const [query, setQuery] = useState('');
@@ -51,6 +62,12 @@ export default function CollectionBrowser({ type, ctx, setManualValue }: Props) 
   const [sort, setSort] = useState<'name' | 'price'>('name');
   const [limit, setLimit] = useState(PAGE);
   const [openId, setOpenId] = useState<number | null>(null);
+  const [from, setFrom] = useState<SourceKind[]>([]);
+  const [kind, setKind] = useState<SkinKind>('all');
+  // Skins and minis say where each one comes from, so they can be filtered by source
+  const hasSources = type === 'skins' || type === 'minis';
+  const { data: sources } = useLoad(hasSources ? () => loadCollectionSources() : null, [hasSources]);
+  const sourceMap = sources && (type === 'skins' ? sources.skins : type === 'minis' ? sources.minis : null);
 
   const have = (id: number) => !!wardrobeState(ctx, type, id);
   const missingItems = useMemo(
@@ -63,6 +80,8 @@ export default function CollectionBrowser({ type, ctx, setManualValue }: Props) 
     const q = query.trim().toLowerCase();
     const list = (catalog || []).filter(e => {
       if (q && !e.name.toLowerCase().includes(q) && !e.tag?.toLowerCase().includes(q)) return false;
+      if (type === 'skins' && kind !== 'all' && skinKind(e.tag) !== kind) return false;
+      if (sourceMap && !fromSources(sourceMap[e.id], from)) return false;
       const got = !!wardrobeState(ctx, type, e.id);
       return show === 'all' || (show === 'have' ? got : show === 'missing' ? !got : !!ctx.manual[wishKey(type, e.id)]);
     });
@@ -71,7 +90,7 @@ export default function CollectionBrowser({ type, ctx, setManualValue }: Props) 
       list.sort((a, b) => (p(a) === p(b) ? 0 : p(a) - p(b)));
     }
     return list;
-  }, [catalog, query, show, sort, prices, ctx, type]);
+  }, [catalog, query, show, sort, prices, ctx, type, kind, sourceMap, from]);
 
   const open = catalog?.find(e => e.id === openId) || null;
   const reset = () => setLimit(PAGE);
@@ -97,6 +116,27 @@ export default function CollectionBrowser({ type, ctx, setManualValue }: Props) 
           </ToggleButtonGroup>
         </Stack>
       </Stack>
+
+      {hasSources && (
+        <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1, mb: 1.5, alignItems: { sm: 'center' }, flexWrap: 'wrap' }}>
+          {type === 'skins' && (
+            <TextField select size="small" value={kind} aria-label="Kind of skin" sx={{ minWidth: 170 }}
+              onChange={e => { setKind(e.target.value as SkinKind); reset(); }}>
+              {SKIN_KINDS.map(([k, label]) => <MenuItem key={k} value={k}>{label}</MenuItem>)}
+            </TextField>
+          )}
+          {hasSources && (
+            <>
+              <Typography variant="body2" color="text.secondary" sx={{ ml: { sm: type === 'skins' ? 1 : 0 } }}>Comes from</Typography>
+              <ToggleButtonGroup size="small" value={from} aria-label="Comes from" disabled={!sourceMap}
+                onChange={(_, v: SourceKind[]) => { setFrom(v); reset(); }} sx={{ flexWrap: 'wrap' }}>
+                {SOURCE_KINDS.map(k => <ToggleButton key={k} value={k} title={SOURCE_LABEL[k][1]}>{SOURCE_LABEL[k][0]}</ToggleButton>)}
+              </ToggleButtonGroup>
+              {from.length > 0 && <Button size="small" onClick={() => { setFrom([]); reset(); }}>Any source</Button>}
+            </>
+          )}
+        </Stack>
+      )}
 
       {error ? (
         <Typography color="error">Couldn't load the {collection.label.toLowerCase()}: {error}</Typography>

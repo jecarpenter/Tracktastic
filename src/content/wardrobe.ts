@@ -14,6 +14,7 @@ export interface WardrobeCollection {
 }
 
 export const WARDROBE: WardrobeCollection[] = [
+  { type: 'skins', accountPath: '/account/skins', catalogPath: '/skins', label: 'Armor & weapon skins', singular: 'armor, weapon or back skin' },
   { type: 'gliders', accountPath: '/account/gliders', catalogPath: '/gliders', label: 'Glider skins', singular: 'glider' },
   { type: 'minis', accountPath: '/account/minis', catalogPath: '/minis', label: 'Miniatures', singular: 'miniature' },
   { type: 'finishers', accountPath: '/account/finishers', catalogPath: '/finishers', label: 'Finishers', singular: 'finisher' },

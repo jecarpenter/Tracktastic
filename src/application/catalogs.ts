@@ -34,11 +34,23 @@ interface RawWardrobe {
   cloth?: { rgb: number[] }; base_rgb?: number[]; categories?: string[]; description?: string;
   unlock_items?: number[]; item_id?: number; unlock_item?: number; item?: number;
   achievement?: number; achievements?: number[]; ap_required?: number;
+  type?: string; flags?: string[]; details?: { type?: string; weight_class?: string };
 }
+
+const RENDER = 'https://render.guildwars2.com/file/';
+/** Skins are kept with short icon paths (there are thousands); this turns any entry's icon into a URL. */
+export const wardrobeIcon = (e: { icon?: string }) => (e.icon && !e.icon.startsWith('http') ? `${RENDER}${e.icon}.png` : e.icon);
+const SKIN_KINDS = new Set(['Armor', 'Weapon', 'Back']);
+const WEAPON: Record<string, string> = { LongBow: 'Longbow', ShortBow: 'Short bow', Harpoon: 'Spear', Speargun: 'Harpoon gun' };
 
 function trimWardrobe(type: WardrobeType, x: RawWardrobe): WardrobeEntry {
   // Some names carry the game's colour markup, like "<c=#c7815d>Ultimate Dominator</c>"
   const e: WardrobeEntry = { id: x.id, name: stripTags(x.name), icon: x.icon };
+  if (type === 'skins') {
+    e.icon = x.icon?.replace(RENDER, '').replace(/.png$/, '');
+    const d = x.details || {};
+    e.tag = x.type === 'Back' ? 'Back' : x.type === 'Armor' ? [d.weight_class === 'Clothing' ? 'Town' : d.weight_class, d.type === 'HelmAquatic' ? 'aquatic helm' : d.type?.toLowerCase()].filter(Boolean).join(' ') : WEAPON[d.type || ''] || d.type;
+  }
   if (type === 'mountSkins') e.tag = MOUNT[x.mount || ''] || cap(x.mount);
   if (type === 'novelties') e.tag = SLOT[x.slot || ''] || x.slot;
   if (type === 'finishers') e.hint = stripTags(x.unlock_details).slice(0, 160);
@@ -225,7 +237,11 @@ export function createCatalogs(api: Gw2Api, store: KeyValueStore) {
 
   /** Every entry of one wardrobe collection, by name. */
   const wardrobeLoaders = Object.fromEntries(WARDROBE.map(w => [w.type, cachedLoader(store, `catalog:${w.type}`, async () => {
-    const raw = await api.get<RawWardrobe[]>(`${wardrobeCollection(w.type).catalogPath}?ids=all`);
+    const path = wardrobeCollection(w.type).catalogPath;
+    // The skins list is too long for ids=all, so it comes in pages; only armor, weapon and back skins the wardrobe shows
+    const raw = w.type === 'skins'
+      ? (await api.getMany<RawWardrobe>(path, await api.get<number[]>(path))).filter(x => SKIN_KINDS.has(x.type || '') && (x.flags || []).includes('ShowInWardrobe'))
+      : await api.get<RawWardrobe[]>(`${path}?ids=all`);
     // Unreleased entries come through with placeholder names like "((208738))"
     return raw.filter(x => x.name && !/^\(\(\d+\)\)$/.test(x.name.trim()) && !(w.type === 'dyes' && x.id === 1))
       .map(x => trimWardrobe(w.type, x))

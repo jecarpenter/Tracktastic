@@ -3,12 +3,15 @@ import { createCatalogs } from './catalogs';
 import { createCloudSync } from './cloudSync';
 import { loadInventoryInfo, recipesUsing } from './inventory';
 import { createPriceLoader } from './prices';
+import { achievementSources } from './recipes';
 import { loadToday } from './today';
 import { loadAchievementScore } from './points';
 import { sourceAchievements, wikiAcquisition } from './collections';
 import type { WardrobeEntry } from './catalogs';
 import type { Gw2Api, KeyValueStore, SyncServer, Wiki } from './ports';
 import type { Item, WardrobeType } from '@/domain/model';
+import type { RecipeBook } from '@/domain/recipes';
+import type { CollectionSources } from '@/domain/sources';
 
 /**
  * Every use case the UI can call, bound to the adapters it runs on. The UI receives this object
@@ -42,6 +45,12 @@ export function createServices(api: Gw2Api, localStore: KeyValueStore, syncServe
     wikiAcquisition: (type: WardrobeType, entry: WardrobeEntry) => (wiki ? wikiAcquisition(wiki, type, entry) : Promise.resolve(null)),
     sourceAchievements: (entry: WardrobeEntry) => sourceAchievements(api, entry),
     recipesUsing: (itemId: number) => recipesUsing(api, itemId),
+    /** How to make every item in the legendaries' recipe trees; a large file, so loaded on first use. */
+    loadRecipeBook: (): Promise<RecipeBook> => import('@/content/recipeTree.json').then(m => m.default as unknown as RecipeBook),
+    /** Where skins and minis come from (vendors, festivals, crafting, achievements); loaded on first use. */
+    loadCollectionSources: (): Promise<CollectionSources> => import('@/content/collectionSources.json').then(m => m.default as unknown as CollectionSources),
+    /** Item id → names of the achievements that reward it, for items earned rather than made. */
+    achievementSources: (itemIds: number[]) => achievementSources(api, itemIds),
     /** Names, icons and rarity for items, by id. */
     loadItems,
   };

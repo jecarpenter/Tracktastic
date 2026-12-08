@@ -7,6 +7,8 @@ import DeleteIcon from '@mui/icons-material/DeleteOutlined';
 import PauseIcon from '@mui/icons-material/PauseCircleOutlined';
 import type { BitNames, Goal, ProgressContext } from '@/domain/model';
 import { bitState, goalOwned, goalSummary } from '@/domain/progress';
+import { useServices } from '../../services';
+import { useLoad } from '../../hooks/useLoad';
 import { Burst, Confetti, useCelebrate } from '../../shared/celebrate';
 import { OwnedChip, Progress, SectionTitle } from '../../shared/common';
 import WardrobeList from '../wardrobe/WardrobeList';
@@ -16,9 +18,10 @@ import BuildPanel from './BuildPanel';
 import CraftingSteps from './CraftingSteps';
 import MasteryList from './MasteryList';
 import MaterialsTable from './MaterialsTable';
+import RecipePlanner, { goalRecipeItem } from './RecipePlanner';
 import UnlockList from './UnlockList';
 
-type View = 'wardrobe' | 'build' | 'achievements' | 'unlocks' | 'crafting' | 'materials';
+type View = 'wardrobe' | 'build' | 'achievements' | 'unlocks' | 'crafting' | 'materials' | 'recipe';
 
 interface Props {
   goal: Goal;
@@ -35,6 +38,11 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
   const [view, setView] = useState<View>(goal.build ? 'build' : 'achievements');
   const [menuEl, setMenuEl] = useState<HTMLElement | null>(null);
   const s = goalSummary(ctx, goal);
+  // The recipe data is a separate download, fetched only for goals that make an item
+  const { loadRecipeBook } = useServices();
+  const recipeItem = goalRecipeItem(goal);
+  const { data: book } = useLoad(recipeItem ? () => loadRecipeBook() : null, [recipeItem]);
+  const hasRecipe = !!(recipeItem && book?.recipes[recipeItem]);
   // Keyed by goal so switching goals never reads as finishing one
   const finished = useCelebrate(s.pct >= 100, goal.id);
   const views = ([
@@ -43,7 +51,8 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
     s.total > 0 && ['achievements', goal.only && !goal.build ? `Relics (${relicCount(ctx, goal)})` : `Achievements (${s.done}/${s.total})`],
     s.unlocksTotal > 0 && ['unlocks', `${goal.kind === 'Masteries' ? 'Masteries' : 'Unlocks'} (${s.unlocksDone}/${s.unlocksTotal})`],
     goal.steps && ['crafting', `${goal.materials ? 'Crafting' : 'Steps'} (${s.steps}/${s.stepMax})`],
-    goal.materials && ['materials', 'Materials'],
+    // The shopping list follows the recipe choices, so it replaces the hand-made materials list when there is one
+    hasRecipe ? ['recipe', 'Recipe & shopping list'] : goal.materials && ['materials', 'Materials'],
   ] as const).filter((v): v is [View, string] => !!v);
   const current = views.some(([v]) => v === view) ? view : views[0]?.[0];
 
@@ -111,6 +120,7 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
         ? <MasteryList goal={goal} ctx={ctx} setManualValue={setManualValue} />
         : <UnlockList goal={goal} ctx={ctx} setManualValue={setManualValue} />)}
       {current === 'crafting' && <CraftingSteps goal={goal} ctx={ctx} setManualValue={setManualValue} />}
+      {current === 'recipe' && <RecipePlanner goals={[goal]} ctx={ctx} />}
       {current === 'materials' && <Box sx={{ mt: 2 }}><MaterialsTable goals={[goal]} ctx={ctx} /></Box>}
     </Box>
   );

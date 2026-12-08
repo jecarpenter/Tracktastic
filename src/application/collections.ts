@@ -18,6 +18,7 @@ export function wikiPages(type: WardrobeType, entry: WardrobeEntry): string[] {
     case 'gliders': return [n, `${n} Glider`];
     // A mount's default skin shares the mount's name; the mount's own page is about something else
     case 'mountSkins': return entry.tag === n ? [`${n} (mount skin)`] : [n, `${n} (mount skin)`];
+    case 'skins': return [n, `${n} (skin)`];
     default: return [n];
   }
 }
