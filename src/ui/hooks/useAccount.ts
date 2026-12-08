@@ -15,17 +15,31 @@ export function useAccount({ achievementIds, idsKey, loading, isBusy }: {
   /** …and the live answer, which is already true in the effect pass that starts a load. */
   isBusy: () => boolean;
 }) {
-  const { store, syncAccount } = useServices();
+  const { store, syncAccount, accountCache } = useServices();
   const [remember, setRemember] = useStoredState('remember', false);
   const [apiKey, setApiKey] = useState<string>(() => (store.get('remember', false) ? store.get('key', '') : ''));
   const [account, setAccount] = useState<AccountSnapshot | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
 
+  // With a remembered key the page waits for the account instead of showing the signed-out view and
+  // then snapping to it: the last sync (kept in the browser) shows at once while a fresh one runs.
+  // A first visit has nothing kept, so it waits for the sync itself, for 15 seconds at most.
+  const [waiting, setWaiting] = useState(() => !!apiKey.trim());
+  useEffect(() => {
+    if (!waiting) return;
+    let live = true;
+    accountCache.load(apiKey).then(cached => { if (live && cached) setAccount(a => a || cached); });
+    const cap = setTimeout(() => setWaiting(false), 15_000);
+    return () => { live = false; clearTimeout(cap); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const pending = waiting && !account && !error;
+
   useEffect(() => {
     if (remember && apiKey.trim()) store.set('key', apiKey.trim());
-    if (!remember) store.remove('key');
-  }, [store, remember, apiKey]);
+    // Not remembering the key means not keeping its account either
+    if (!remember) { store.remove('key'); void accountCache.clear(); }
+  }, [store, accountCache, remember, apiKey]);
 
   // The achievement set the last sync covered, so tracking a new goal can trigger a fresh one
   const syncedFor = useRef<string | null>(null);
@@ -36,7 +50,9 @@ export function useAccount({ achievementIds, idsKey, loading, isBusy }: {
     setSyncing(true);
     setError('');
     try {
-      setAccount(await syncAccount(key, achievementIds));
+      const fresh = await syncAccount(key, achievementIds);
+      setAccount(fresh);
+      if (remember) void accountCache.save(key, fresh);
       return true;
     } catch (err) {
       const message = (err as Error).message;
@@ -45,7 +61,7 @@ export function useAccount({ achievementIds, idsKey, loading, isBusy }: {
     } finally {
       setSyncing(false);
     }
-  }, [apiKey, achievementIds, idsKey, syncAccount]);
+  }, [apiKey, achievementIds, idsKey, syncAccount, accountCache, remember]);
 
   useEffect(() => {
     // Wait for definitions to settle so dependency discovery doesn't trigger a sync per round
@@ -56,5 +72,9 @@ export function useAccount({ achievementIds, idsKey, loading, isBusy }: {
     sync();
   }, [idsKey, account, remember, loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { apiKey, setApiKey, remember, setRemember, account, syncing, error, sync };
+  return {
+    apiKey, setApiKey, remember, setRemember, account, syncing, error, sync,
+    /** A remembered key's account hasn't arrived yet (neither the kept copy nor a sync). */
+    pending,
+  };
 }

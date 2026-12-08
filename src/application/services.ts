@@ -8,7 +8,10 @@ import { loadToday } from './today';
 import { loadAchievementScore } from './points';
 import { sourceAchievements, wikiAcquisition } from './collections';
 import type { WardrobeEntry } from './catalogs';
-import type { Gw2Api, KeyValueStore, SyncServer, Wiki } from './ports';
+import { createAccountCache } from './accountCache';
+import type { BlobStore, Gw2Api, KeyValueStore, SyncServer, Wiki } from './ports';
+
+const NO_BLOBS: BlobStore = { get: async () => undefined, set: async () => {}, remove: async () => {} };
 import type { Item, WardrobeType } from '@/domain/model';
 import type { RecipeBook } from '@/domain/recipes';
 import type { CollectionSources } from '@/domain/sources';
@@ -17,7 +20,9 @@ import type { CollectionSources } from '@/domain/sources';
  * Every use case the UI can call, bound to the adapters it runs on. The UI receives this object
  * (see ui/services.tsx) and never touches the API or storage directly.
  */
-export function createServices(api: Gw2Api, localStore: KeyValueStore, syncServer: SyncServer | null = null, wiki: Wiki | null = null) {
+export function createServices(
+  api: Gw2Api, localStore: KeyValueStore, syncServer: SyncServer | null = null, wiki: Wiki | null = null, blobs: BlobStore | null = null,
+) {
   // Everything saves through the cloud sync's store, which notices changes to goals and ticks
   const cloud = createCloudSync(api, syncServer, localStore);
   const store = cloud.store;
@@ -36,6 +41,8 @@ export function createServices(api: Gw2Api, localStore: KeyValueStore, syncServe
     cloud,
     loadDefinitions: (ids: number[]) => loadDefinitions(api, ids),
     syncAccount: (key: string, achievementIds: number[]) => syncAccount(api, key, achievementIds),
+    /** The last sync, shown on load until a fresh one arrives; a no-op without somewhere to keep it. */
+    accountCache: createAccountCache(blobs || NO_BLOBS),
     loadInventoryInfo: (key: string, itemIds: number[]) => loadInventoryInfo(api, catalogs, prices, key, itemIds),
     /** Trading Post prices by item id; untradeable items are left out. */
     loadPrices: prices,

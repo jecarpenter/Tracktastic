@@ -38,6 +38,16 @@ export interface KeyValueStore {
   remove(key: string): void;
 }
 
+/**
+ * Larger values kept between visits, such as the last account sync (bags and all). Values go in
+ * as they are, Sets and Dates included. Every call resolves, to undefined when storage fails.
+ */
+export interface BlobStore {
+  get<T>(key: string): Promise<T | undefined>;
+  set(key: string, value: unknown): Promise<void>;
+  remove(key: string): Promise<void>;
+}
+
 /** One account's synced data and when it last changed (ms since 1970). */
 export interface SavedData { data: Record<string, unknown>; updatedAt: number }
 

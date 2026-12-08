@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
-  Alert, AppBar, Box, Button, Container, IconButton, Link, Snackbar, Toolbar, Tooltip, Typography,
+  Alert, AppBar, Box, Button, CircularProgress, Container, IconButton, Link, Snackbar, Toolbar, Tooltip, Typography,
 } from '@mui/material';
 import PersonIcon from '@mui/icons-material/PersonOutlined';
 import SyncIcon from '@mui/icons-material/Sync';
@@ -37,7 +37,7 @@ export default function App() {
     addGoal: trackGoal, setPaused, setCompleted, removeGoal: untrackGoal,
   } = useGoals();
   const {
-    apiKey, setApiKey, remember, setRemember, account, syncing, error: syncError, sync,
+    apiKey, setApiKey, remember, setRemember, account, syncing, error: syncError, sync, pending,
   } = useAccount({ achievementIds, idsKey, loading, isBusy: busy });
   const cloud = useCloudSync(account, apiKey);
   const [manual, setManualValue] = useStoredRecord<number | boolean>('manual');
@@ -202,11 +202,13 @@ export default function App() {
           <Button
             variant={account ? 'text' : 'contained'} startIcon={<PersonIcon />} onClick={() => setAccountOpen(true)}
             color={syncError ? 'error' : account?.missing.length ? 'warning' : 'primary'}
+            // Hidden while the account is on its way, so it doesn't flash "Connect account" first
+            sx={pending ? { visibility: 'hidden' } : undefined}
           >
             {account ? account.name || 'Account' : 'Connect account'}
           </Button>
           {account && apiKey.trim() && (
-            <Tooltip title={`Synced ${account.syncedAt.toLocaleTimeString()}`}>
+            <Tooltip title={syncing ? `Updating (last synced ${account.syncedAt.toLocaleString()})` : `Synced ${account.syncedAt.toLocaleTimeString()}`}>
               <span>
                 <IconButton aria-label="Sync now" onClick={syncNow} disabled={syncing}>
                   <SyncIcon sx={syncing ? { animation: 'spin 1s linear infinite', '@keyframes spin': { to: { transform: 'rotate(360deg)' } } } : undefined} />
@@ -220,7 +222,17 @@ export default function App() {
       <Container maxWidth="xl" sx={{ py: { xs: 2, md: 3 }, flex: 1 }}>
         {loadError && <Alert severity="error" sx={{ mb: 2 }}>Could not load achievement data from the GW2 API: {loadError}</Alert>}
 
-        {!hasNav ? (
+        {pending ? (
+          // A remembered account is on its way: wait here rather than show the signed-out page first
+          // It fades in after a moment, so the quick case (the kept copy, in a tenth of a second) doesn't flicker
+          <Box component="main" role="status" sx={{
+            display: 'grid', placeItems: 'center', gap: 2, py: 12, opacity: 0,
+            animation: 'fadeIn .3s ease-out .4s forwards', '@keyframes fadeIn': { to: { opacity: 1 } },
+          }}>
+            <CircularProgress />
+            <Typography color="text.secondary">Loading your account…</Typography>
+          </Box>
+        ) : !hasNav ? (
           <Box component="main" sx={{ maxWidth: 960, mx: 'auto' }}>{page || home}</Box>
         ) : (
           // Phones: tabs above the page. Tablets: pages and goals stacked on the left. Wide: pages left, goals right.
