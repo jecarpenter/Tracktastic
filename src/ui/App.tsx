@@ -11,15 +11,19 @@ import { useGoals } from './hooks/useGoals';
 import { useAccount } from './hooks/useAccount';
 import { useStoredRecord } from './hooks/useStoredRecord';
 import { useCloudSync } from './hooks/useCloudSync';
-import { HOME_VIEW, INVENTORY_VIEW, MAP_VIEW, MATERIALS_VIEW } from './views';
+import { COLLECTIONS_VIEW, HOME_VIEW, INVENTORY_VIEW, MAP_VIEW, MATERIALS_VIEW, TODAY_VIEW } from './views';
 import HomePage from './features/home/HomePage';
 import Scenery from './shared/Scenery';
+import { SitesMenu, SitesPanel } from './shared/UsefulSites';
 import KeyPanel from './features/account/KeyPanel';
-import GoalNav from './features/goals/GoalNav';
+import AccountStats from './features/account/AccountStats';
+import { GoalsPanel, MobileNav, PageNav } from './features/goals/GoalNav';
 import GoalPage from './features/goals/GoalPage';
 import MaterialsTable from './features/goals/MaterialsTable';
 import InventoryPage from './features/inventory/InventoryPage';
 import MapView from './features/map/MapView';
+import TodayPage from './features/today/TodayPage';
+import CollectionsPage from './features/collections/CollectionsPage';
 import ManageGoalsDialog, { type ManageTab } from './features/manage/ManageGoalsDialog';
 
 const viewFromHash = () => decodeURIComponent(window.location.hash.replace(/^#\/?/, '')) || null;
@@ -41,8 +45,11 @@ export default function App() {
 
   // ----- which view is open; it lives in the URL hash so links and the back button work -----
   const hasMaterials = goals.filter(g => g.materials).length > 1;
+  // The side navigation appears once there's something to navigate: goals, or a connected account
+  const hasNav = goals.length > 0 || !!account;
   const [view, setView] = useState<string | null>(() => viewFromHash() || store.get<string | null>('view', null));
-  const activeView = (view === MATERIALS_VIEW && hasMaterials) || ((view === MAP_VIEW || view === INVENTORY_VIEW) && goals.length) ? view
+  const activeView = (view === MATERIALS_VIEW && hasMaterials) || (view === MAP_VIEW && goals.length) || (view === INVENTORY_VIEW && hasNav)
+    || view === TODAY_VIEW || view === COLLECTIONS_VIEW ? view
     : goals.some(g => g.id === view) ? view : view === HOME_VIEW || !view ? HOME_VIEW : goals[0]?.id || HOME_VIEW;
   useEffect(() => {
     store.set('view', activeView);
@@ -74,6 +81,37 @@ export default function App() {
       undo: () => { restore(); if (!goal.paused) setView(goal.id); },
     });
   };
+  // Home's switches. Off untracks a ready-made goal (its ticks stay) but only pauses the player's own,
+  // whose definition would otherwise be lost
+  const trackGoals = (ids: string[], on: boolean) => {
+    const undo: (() => void)[] = [], names: string[] = [];
+    ids.forEach(id => {
+      const existing = allGoals.find(g => g.id === id);
+      if (on) {
+        if (!existing) trackGoal({ id, type: 'featured' });
+        else if (existing.paused) setPaused(id, false);
+      } else if (existing && !existing.paused) {
+        names.push(existing.name);
+        if (existing.type === 'custom') { setPaused(id, true); undo.push(() => setPaused(id, false)); }
+        else undo.push(untrackGoal(id));
+      }
+    });
+    // Ready-made goals vanish from Home when switched off, so offer the way back
+    if (undo.length) {
+      setNotice({
+        message: names.length === 1 ? `Stopped tracking ${names[0]}` : `Stopped tracking ${names.length} goals`,
+        // Put them back last-removed first, so each returns to its old place
+        undo: () => [...undo].reverse().forEach(u => u()),
+      });
+    }
+  };
+  // A collection's goal: tracked (or resumed) on first open
+  const openCollection = (id: string) => {
+    const existing = allGoals.find(g => g.id === id);
+    if (!existing) trackGoal({ id, type: 'featured' });
+    else if (existing.paused) setPaused(id, false);
+    setView(id);
+  };
   const undoNotice = () => { notice?.undo(); setNotice(null); };
 
   const syncNow = async () => { if (!(await sync())) setAccountOpen(true); };
@@ -88,15 +126,25 @@ export default function App() {
     [defs, account, manual, loading, wardrobeTotals],
   );
   const activeGoal = goals.find(g => g.id === activeView);
+  const navProps = {
+    goals, ctx, active: activeView, onSelect: setView, showMaterials: hasMaterials,
+    onManage: () => setManage({ open: true, tab: 'mine' }), pausedCount: allGoals.length - goals.length,
+  };
+  const openAccount = () => setAccountOpen(true);
+  const page = activeView === TODAY_VIEW ? <TodayPage account={account} apiKey={apiKey} onConnect={openAccount} />
+    : activeView === COLLECTIONS_VIEW ? <CollectionsPage ctx={ctx} goals={allGoals} setManualValue={setManualValue} onTrack={openCollection} onConnect={openAccount} />
+      : null;
   const home = (
-    <HomePage goals={allGoals} ctx={ctx} connected={!!account} accountName={account?.name}
-      onAddGoal={() => setManage({ open: true, tab: 'featured' })} onConnect={() => setAccountOpen(true)}
-      onOpen={setView} onTrack={(ids, on) => ids.forEach(id => setPaused(id, !on))} />
+    <HomePage goals={allGoals} ctx={ctx} bitNames={bitNames} setManualValue={setManualValue} connected={!!account} accountName={account?.name}
+      onAddGoal={() => setManage({ open: true, tab: 'featured' })} onBuild={() => setManage({ open: true, tab: 'build' })}
+      onConnect={() => setAccountOpen(true)} onOpen={setView} onTrack={trackGoals} />
   );
 
   return (
     <>
       <Scenery />
+      {/* A full-height column, so the footer sits at the bottom even on a short page */}
+      <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       <AppBar position="sticky" color="inherit" elevation={0} sx={theme => ({
         borderBottom: 1, borderColor: 'rgba(154, 107, 20, .22)', boxShadow: 'none',
         backgroundColor: 'rgba(250, 247, 240, .72)', backdropFilter: 'blur(12px)',
@@ -119,6 +167,14 @@ export default function App() {
                 sx={{ width: 30, height: 30, display: 'block', ml: '-6px', mt: '-4px' }} />
             </Link>
           </Box>
+          <AccountStats account={account} apiKey={apiKey} />
+          <SitesMenu />
+          <Button
+            variant={account ? 'text' : 'contained'} startIcon={<PersonIcon />} onClick={() => setAccountOpen(true)}
+            color={syncError ? 'error' : account?.missing.length ? 'warning' : 'primary'}
+          >
+            {account ? account.name || 'Account' : 'Connect account'}
+          </Button>
           {account && apiKey.trim() && (
             <Tooltip title={`Synced ${account.syncedAt.toLocaleTimeString()}`}>
               <span>
@@ -128,26 +184,35 @@ export default function App() {
               </span>
             </Tooltip>
           )}
-          <Button
-            variant={account ? 'text' : 'contained'} startIcon={<PersonIcon />} onClick={() => setAccountOpen(true)}
-            color={syncError ? 'error' : account?.missing.length ? 'warning' : 'primary'}
-          >
-            {account ? account.name || 'Account' : 'Connect account'}
-          </Button>
         </Toolbar>
       </AppBar>
 
-      <Container maxWidth="lg" sx={{ py: { xs: 2, md: 3 } }}>
+      <Container maxWidth="xl" sx={{ py: { xs: 2, md: 3 }, flex: 1 }}>
         {loadError && <Alert severity="error" sx={{ mb: 2 }}>Could not load achievement data from the GW2 API: {loadError}</Alert>}
 
-        {goals.length === 0 ? (
-          <Box component="main" sx={{ maxWidth: 960, mx: 'auto' }}>{home}</Box>
+        {!hasNav ? (
+          <Box component="main" sx={{ maxWidth: 960, mx: 'auto' }}>{page || home}</Box>
         ) : (
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '260px minmax(0, 1fr)' }, gap: 3, alignItems: 'start' }}>
-            <GoalNav goals={goals} ctx={ctx} active={activeView} onSelect={setView}
-              onManage={() => setManage({ open: true, tab: 'mine' })} pausedCount={allGoals.length - goals.length} showMaterials={hasMaterials} />
-            <Box component="main" sx={{ minWidth: 0 }}>
-              {activeView === HOME_VIEW ? home : activeView === MAP_VIEW ? (
+          // Phones: tabs above the page. Tablets: pages and goals stacked on the left. Wide: pages left, goals right.
+          <Box sx={{
+            display: 'grid', gap: 3, alignItems: 'start',
+            gridTemplateColumns: { xs: '1fr', md: '250px minmax(0, 1fr)', lg: '240px minmax(0, 1fr) 270px' },
+            gridTemplateRows: { md: 'auto 1fr', lg: 'auto' },
+            gridTemplateAreas: { xs: '"mobile" "main"', md: '"pages main" "goals main"', lg: '"pages main goals"' },
+          }}>
+            <Box sx={{ gridArea: 'mobile', display: { md: 'none' } }}><MobileNav {...navProps} /></Box>
+            <Box sx={{ gridArea: 'pages', display: { xs: 'none', md: 'block' }, position: { lg: 'sticky' }, top: 80 }}>
+              <PageNav goals={goals} active={activeView} onSelect={setView} />
+              <Box sx={{ mt: 2 }}><SitesPanel /></Box>
+            </Box>
+            <Box sx={{
+              gridArea: 'goals', display: { xs: 'none', md: 'block' },
+              position: { lg: 'sticky' }, top: 80, maxHeight: { lg: 'calc(100vh - 100px)' }, overflowY: { lg: 'auto' }, borderRadius: 1,
+            }}>
+              <GoalsPanel {...navProps} />
+            </Box>
+            <Box component="main" sx={{ gridArea: 'main', minWidth: 0 }}>
+              {page || (activeView === HOME_VIEW ? home : activeView === MAP_VIEW ? (
                 <MapView goals={goals} ctx={ctx} bitNames={bitNames} setManualValue={setManualValue}
                   overrides={mapOverrides} setOverride={setMapOverride} />
               ) : activeView === INVENTORY_VIEW ? (
@@ -164,21 +229,30 @@ export default function App() {
               ) : activeGoal && (
                 <GoalPage key={activeGoal.id} goal={activeGoal} ctx={ctx} bitNames={bitNames}
                   setManualValue={setManualValue} onRemove={removeGoal} onPause={pauseGoal} />
-              )}
+              ))}
             </Box>
           </Box>
         )}
-
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 5 }}>
-          Account data from the API can lag a few minutes behind the game. Ticks marked API come from your account;
-          manual ticks are saved in this browser, and to your account when sync is on. Data from the{' '}
-          <Link href="https://wiki.guildwars2.com/wiki/API:Main" target="_blank" rel="noopener">Guild Wars 2 API</Link> and wiki.
-        </Typography>
-        <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1, opacity: 0.8 }}>
-          Tracktastic is a fan project and is not affiliated with ArenaNet or NCSOFT. Guild Wars 2 © ArenaNet, LLC.
-          All rights reserved. Guild Wars, Guild Wars 2, ArenaNet and NCSOFT are trademarks of NCSOFT Corporation.
-        </Typography>
       </Container>
+
+      <Box component="footer" sx={theme => ({
+        mt: 5, py: 0.75, borderTop: 1, '& p': { lineHeight: 1.4 }, borderColor: 'rgba(154, 107, 20, .22)', backgroundColor: 'rgba(255, 255, 255, .6)',
+        backdropFilter: 'blur(8px)',
+        ...theme.applyStyles('dark', { backgroundColor: 'rgba(11, 13, 18, .62)', borderColor: 'rgba(224, 179, 84, .18)' }),
+      })}>
+        <Container maxWidth="xl">
+          <Typography variant="caption" color="text.secondary" component="p">
+            Account data from the API can lag a few minutes behind the game. Ticks marked API come from your account;
+            manual ticks are saved in this browser, and to your account when sync is on. Data from the{' '}
+            <Link href="https://wiki.guildwars2.com/wiki/API:Main" target="_blank" rel="noopener">Guild Wars 2 API</Link> and wiki.
+          </Typography>
+          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.25, opacity: 0.75 }}>
+            Tracktastic is a fan project and is not affiliated with ArenaNet or NCSOFT. Guild Wars 2 © ArenaNet, LLC.
+            All rights reserved. Guild Wars, Guild Wars 2, ArenaNet and NCSOFT are trademarks of NCSOFT Corporation.
+          </Typography>
+        </Container>
+      </Box>
+      </Box>
 
       <KeyPanel
         open={accountOpen} onClose={() => setAccountOpen(false)}

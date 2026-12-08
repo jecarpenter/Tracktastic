@@ -20,7 +20,7 @@ export const LET_GO: ReadonlySet<Verdict> = new Set<Verdict>(['sell', 'salvage',
 export function coins(c: number): string {
   if (!c) return '0c';
   const g = Math.floor(c / 10000), s = Math.floor((c % 10000) / 100), cu = c % 100;
-  return [g && `${g}g`, s && `${s}s`, cu && `${cu}c`].filter(Boolean).join(' ');
+  return [g && `${g.toLocaleString('en-US')}g`, s && `${s}s`, cu && `${cu}c`].filter(Boolean).join(' ');
 }
 
 const bound = (it: Item) => (it.flags || []).some(f => f === 'AccountBound' || f === 'SoulbindOnAcquire');

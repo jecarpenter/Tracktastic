@@ -1,4 +1,5 @@
 import type { AchievementDef, Item, WardrobeType } from '@/domain/model';
+import type { PointsTable } from '@/domain/points';
 import type { MapIndex, MapInfo } from '@/domain/maps';
 import type { ConsumableOption, RelicOption, SpecOption, UnlockCatalog } from '@/domain/builds';
 import { stripTags } from '@/domain/text';
@@ -22,7 +23,7 @@ export interface IndexedAchievement { id: number; name: string; requirement: str
 // ----- wardrobe -----
 
 /** One catalog entry as the wardrobe list shows it. */
-export interface WardrobeEntry { id: number; name: string; icon?: string; color?: string; tag?: string; hint?: string; items?: number[] }
+export interface WardrobeEntry { id: number; name: string; icon?: string; color?: string; tag?: string; hint?: string; items?: number[]; achievements?: number[] }
 
 const SLOT: Record<string, string> = { HeldItem: 'Held item', Chair: 'Chair', Music: 'Instrument', Tonic: 'Tonic', Misc: 'Toy' };
 const MOUNT: Record<string, string> = { roller_beetle: 'Roller beetle', turtle: 'Siege turtle' };
@@ -30,22 +31,30 @@ const cap = (s?: string) => s && s[0].toUpperCase() + s.slice(1);
 
 interface RawWardrobe {
   id: number; name: string; icon?: string; mount?: string; slot?: string; unlock_details?: string;
-  cloth?: { rgb: number[] }; base_rgb?: number[]; categories?: string[];
+  cloth?: { rgb: number[] }; base_rgb?: number[]; categories?: string[]; description?: string;
   unlock_items?: number[]; item_id?: number; unlock_item?: number; item?: number;
+  achievement?: number; achievements?: number[]; ap_required?: number;
 }
 
 function trimWardrobe(type: WardrobeType, x: RawWardrobe): WardrobeEntry {
-  const e: WardrobeEntry = { id: x.id, name: x.name, icon: x.icon };
+  // Some names carry the game's colour markup, like "<c=#c7815d>Ultimate Dominator</c>"
+  const e: WardrobeEntry = { id: x.id, name: stripTags(x.name), icon: x.icon };
   if (type === 'mountSkins') e.tag = MOUNT[x.mount || ''] || cap(x.mount);
   if (type === 'novelties') e.tag = SLOT[x.slot || ''] || x.slot;
   if (type === 'finishers') e.hint = stripTags(x.unlock_details).slice(0, 160);
+  if (type === 'jadebots') e.hint = stripTags(x.description).slice(0, 160);
+  if (type === 'titles') {
+    const ach = x.achievements?.length ? x.achievements : x.achievement ? [x.achievement] : [];
+    if (ach.length) e.achievements = ach;
+    if (x.ap_required) e.hint = `Reach ${x.ap_required.toLocaleString('en-US')} achievement points`;
+  }
   if (type === 'dyes') { e.color = `rgb(${(x.cloth?.rgb || x.base_rgb || [0, 0, 0]).join(',')})`; e.tag = x.categories?.[2]; delete e.icon; }
   // The items that unlock it, so the inventory page can tell an unused unlock from a spare one
   const items = [...(x.unlock_items || []), x.item_id, x.unlock_item, x.item].filter((n): n is number => !!n);
   if (items.length) e.items = items;
   return e;
 }
-const WARDROBE_VERSION = 3;
+const WARDROBE_VERSION = 5;
 
 // ----- masteries -----
 
@@ -239,8 +248,24 @@ export function createCatalogs(api: Gw2Api, store: KeyValueStore) {
     return list;
   };
 
+  /** What every achievement is worth, for adding up the account's score (only those worth points are kept). */
+  const pointsTable = cachedLoader(store, 'achPoints', async (): Promise<PointsTable> => {
+    const ids = await api.get<number[]>('/achievements');
+    type Raw = { id: number; tiers?: { count: number; points: number }[]; flags?: string[]; point_cap?: number };
+    const list = await api.getMany<Raw>('/achievements', ids);
+    const table: PointsTable = {};
+    list.forEach(a => {
+      const tiers = (a.tiers || []).filter(t => t.points).map((t): [number, number] => [t.count, t.points]);
+      if (!tiers.length) return;
+      const repeatable = (a.flags || []).includes('Repeatable');
+      table[a.id] = repeatable ? { tiers, repeatable, cap: a.point_cap } : { tiers };
+    });
+    return table;
+  });
+
   return {
     achievementCatalog,
+    pointsTable,
     achievementIndex,
     mapIndex,
     masteryDetails,

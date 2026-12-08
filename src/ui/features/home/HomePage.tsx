@@ -8,20 +8,26 @@ import BackpackIcon from '@mui/icons-material/BackpackOutlined';
 import Inventory2Icon from '@mui/icons-material/Inventory2Outlined';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import LockIcon from '@mui/icons-material/LockOutlined';
-import type { Goal, ProgressContext } from '@/domain/model';
+import type { BitNames, Goal, ProgressContext } from '@/domain/model';
 import { REQUIRED_PERMISSIONS } from '@/content/permissions';
+import type { SetManual } from '../../types';
 import GoalsOverview from './GoalsOverview';
 
 interface Props {
   /** Every goal, paused ones included. */
   goals: Goal[];
   ctx: ProgressContext;
+  bitNames: BitNames;
+  setManualValue: SetManual;
   connected: boolean;
   /** The connected account's name, if any. */
   accountName?: string;
   onAddGoal: () => void;
+  /** Opens the tools for making a goal of one's own. */
+  onBuild: () => void;
   onConnect: () => void;
-  onOpen: (id: string) => void;
+  /** Opens a goal or another view. */
+  onOpen: (view: string) => void;
   onTrack: (ids: string[], tracked: boolean) => void;
 }
 
@@ -29,7 +35,7 @@ interface Props {
  * Home: an overview of every goal once the player has goals or has connected an account;
  * otherwise what Tracktastic is for and how to start.
  */
-export default function HomePage({ goals, ctx, connected, accountName, onAddGoal, onConnect, onOpen, onTrack }: Props) {
+export default function HomePage({ goals, ctx, bitNames, setManualValue, connected, accountName, onAddGoal, onBuild, onConnect, onOpen, onTrack }: Props) {
   if (goals.length || connected) {
     return (
       <Box>
@@ -39,7 +45,8 @@ export default function HomePage({ goals, ctx, connected, accountName, onAddGoal
             Connect your account and your progress ticks itself off.
           </Alert>
         )}
-        <GoalsOverview goals={goals} ctx={ctx} accountName={accountName} onAddGoal={onAddGoal} onOpen={onOpen} onTrack={onTrack} />
+        <GoalsOverview goals={goals} ctx={ctx} bitNames={bitNames} setManualValue={setManualValue} accountName={accountName}
+          onAddGoal={onBuild} onBrowse={onAddGoal} onOpen={onOpen} onTrack={onTrack} />
       </Box>
     );
   }

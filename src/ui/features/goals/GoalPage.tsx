@@ -25,11 +25,13 @@ interface Props {
   ctx: ProgressContext;
   bitNames: BitNames;
   setManualValue: SetManual;
-  onRemove: (goal: Goal) => void;
-  onPause: (goal: Goal) => void;
+  onRemove?: (goal: Goal) => void;
+  onPause?: (goal: Goal) => void;
+  /** Shown inside another page (Home), which already shows the goal's name, progress and options. */
+  embedded?: boolean;
 }
 
-export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove, onPause }: Props) {
+export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove, onPause, embedded }: Props) {
   const [view, setView] = useState<View>(goal.build ? 'build' : 'achievements');
   const [menuEl, setMenuEl] = useState<HTMLElement | null>(null);
   const s = goalSummary(ctx, goal);
@@ -47,6 +49,7 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
 
   return (
     <Box>
+      {!embedded && (<>
       <Stack direction="row" sx={{ alignItems: 'flex-start', gap: 1 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography variant="h5" component="h2" sx={{ fontWeight: 700 }}>
@@ -56,11 +59,11 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
         </Box>
         <IconButton aria-label="Goal options" onClick={e => setMenuEl(e.currentTarget)}><MoreVertIcon /></IconButton>
         <Menu anchorEl={menuEl} open={!!menuEl} onClose={() => setMenuEl(null)}>
-          <MenuItem onClick={() => { setMenuEl(null); onPause(goal); }}>
+          <MenuItem onClick={() => { setMenuEl(null); onPause?.(goal); }}>
             <ListItemIcon><PauseIcon fontSize="small" /></ListItemIcon>
             <ListItemText secondary="Keeps it in your goals">Pause tracking</ListItemText>
           </MenuItem>
-          <MenuItem onClick={() => { setMenuEl(null); onRemove(goal); }}>
+          <MenuItem onClick={() => { setMenuEl(null); onRemove?.(goal); }}>
             <ListItemIcon><DeleteIcon fontSize="small" /></ListItemIcon>
             <ListItemText>Remove from my goals</ListItemText>
           </MenuItem>
@@ -76,11 +79,12 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
         </Typography>
       </Stack>
       {finished > 0 && <Confetti key={finished} />}
+      </>)}
 
       {goal.note && <Alert severity="info" icon={false} sx={{ mt: 2 }}>{goal.note}</Alert>}
 
       {views.length > 1 && (
-        <Tabs value={current} onChange={(_, v: View) => setView(v)} variant="scrollable" sx={{ mt: 2, borderBottom: 1, borderColor: 'divider' }}>
+        <Tabs value={current} onChange={(_, v: View) => setView(v)} variant="scrollable" sx={{ mt: embedded ? 0 : 2, borderBottom: 1, borderColor: 'divider' }}>
           {views.map(([v, label]) => <Tab key={v} value={v} label={label} />)}
         </Tabs>
       )}

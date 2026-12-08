@@ -21,6 +21,7 @@ describe('coins', () => {
     expect(coins(0)).toBe('0c');
     expect(coins(12345)).toBe('1g 23s 45c');
     expect(coins(10000)).toBe('1g');
+    expect(coins(354025967)).toBe('35,402g 59s 67c');
   });
 });
 

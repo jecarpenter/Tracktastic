@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import {
-  Alert, Avatar, Box, Button, IconButton, InputAdornment, List, ListItem, Paper, Skeleton, Stack, TextField,
+  Alert, Avatar, Box, Button, Chip, IconButton, InputAdornment, List, ListItem, Paper, Skeleton, Stack, TextField,
   ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import StarIcon from '@mui/icons-material/Star';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
 import { ownKey, wardrobeState, wardrobeSummary, wishKey } from '@/domain/wardrobe';
+import { unitPrice, type Price } from '@/domain/cost';
+import { coins } from '@/domain/inventory';
 import { wardrobeCollection } from '@/content/wardrobe';
 import { useServices } from '../../services';
 import { useLoad } from '../../hooks/useLoad';
@@ -16,19 +18,33 @@ import type { GoalViewProps } from '../../types';
 
 const PAGE = 60;
 
+/** The cheapest way to buy an entry right now: its cheapest unlock item's lowest listing. */
+const buyPrice = (items: number[] | undefined, prices: Record<number, Price> | null) =>
+  Math.min(...(items || []).map(id => unitPrice(prices?.[id], 'instant') || Infinity));
+/** Cheapest first; entries with no price go last, in their existing order. */
+const byPrice = (a: number, b: number) => (a === b ? 0 : a - b);
+
 /** A wardrobe collection: search it, star a wishlist, see what the account has unlocked. */
 export default function WardrobeList({ goal, ctx, setManualValue }: GoalViewProps) {
   const type = goal.wardrobe!;
   const label = wardrobeCollection(type).label.toLowerCase();
-  const { catalogs } = useServices();
+  const { catalogs, loadPrices } = useServices();
   const { data: catalog, error } = useLoad(() => catalogs.wardrobeCatalog(type), [type]);
   const [query, setQuery] = useState('');
   const [show, setShow] = useState('all');
   const [limit, setLimit] = useState(PAGE);
+  const [sort, setSort] = useState<'name' | 'price'>('name');
 
   const sum = wardrobeSummary(ctx, type);
   const unlocked = ctx.account?.wardrobe?.[type];
   const wished = (id: number) => !!ctx.manual[wishKey(type, id)];
+
+  // Trading Post prices for the unlock items of everything not yet unlocked
+  const missingItems = useMemo(
+    () => (catalog || []).filter(e => e.items && !wardrobeState(ctx, type, e.id)).flatMap(e => e.items!),
+    [catalog, ctx, type],
+  );
+  const { data: prices } = useLoad(missingItems.length ? () => loadPrices(missingItems) : null, [type, missingItems.length]);
 
   const rows = useMemo(() => {
     if (!catalog) return [];
@@ -41,8 +57,11 @@ export default function WardrobeList({ goal, ctx, setManualValue }: GoalViewProp
       if (show === 'missing') return !have;
       if (show === 'have') return have;
       return true;
-    }).sort((a, b) => +wished(b.id) - +wished(a.id));
-  }, [catalog, query, show, ctx, type]);
+    }).sort((a, b) => +wished(b.id) - +wished(a.id) || (sort === 'price' ? byPrice(buyPrice(a.items, prices), buyPrice(b.items, prices)) : 0));
+  }, [catalog, query, show, ctx, type, sort, prices]);
+
+  const buyable = rows.filter(e => !wardrobeState(ctx, type, e.id) && buyPrice(e.items, prices) < Infinity);
+  const buyAll = buyable.reduce((n, e) => n + buyPrice(e.items, prices), 0);
 
   if (error) return <Alert severity="error" sx={{ mt: 2 }}>Couldn't load the {label} list: {error}</Alert>;
 
@@ -67,8 +86,17 @@ export default function WardrobeList({ goal, ctx, setManualValue }: GoalViewProp
           <ToggleButton value="missing">Missing</ToggleButton>
           <ToggleButton value="have">Unlocked</ToggleButton>
         </ToggleButtonGroup>
+        <ToggleButtonGroup size="small" exclusive value={sort} aria-label="Sort" onChange={(_, v: 'name' | 'price' | null) => { if (v) { setSort(v); setLimit(PAGE); } }}>
+          <ToggleButton value="name">A–Z</ToggleButton>
+          <ToggleButton value="price" disabled={!prices}>Cheapest</ToggleButton>
+        </ToggleButtonGroup>
       </Stack>
 
+      {buyable.length > 0 && (show === 'missing' || show === 'wish') && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          {buyable.length === 1 ? 'One of these is' : `${buyable.length} of these are`} on the Trading Post: {coins(buyAll)} to buy {buyable.length === 1 ? 'it' : 'them all'} now.
+        </Typography>
+      )}
       {!catalog ? (
         [0, 1, 2, 3].map(i => <Skeleton key={i} variant="rounded" height={52} sx={{ mb: 1 }} />)
       ) : rows.length === 0 ? (
@@ -99,6 +127,10 @@ export default function WardrobeList({ goal, ctx, setManualValue }: GoalViewProp
                       </Typography>
                     )}
                   </Box>
+                  {!src && buyPrice(e.items, prices) < Infinity && (
+                    <Chip label={coins(buyPrice(e.items, prices))} size="small" variant="outlined" title="Lowest Trading Post listing"
+                      sx={{ height: 20, fontSize: 11, fontVariantNumeric: 'tabular-nums' }} />
+                  )}
                   <SourceChip source={src} />
                   <IconButton
                     size="small" aria-label={star ? `Remove ${e.name} from wishlist` : `Add ${e.name} to wishlist`}

@@ -3,3 +3,5 @@ export const HOME_VIEW = 'home';
 export const MAP_VIEW = 'by-map';
 export const INVENTORY_VIEW = 'inventory';
 export const MATERIALS_VIEW = 'materials';
+export const TODAY_VIEW = 'today';
+export const COLLECTIONS_VIEW = 'collections';

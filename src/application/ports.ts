@@ -12,6 +12,25 @@ export interface Gw2Api {
   getManyWithKey<T>(path: string, ids: (number | string)[], key: string): Promise<T[]>;
 }
 
+/** One piece of a wiki section, reduced to text: never the wiki's own markup. */
+export type WikiBlock =
+  | { kind: 'heading'; text: string }
+  | { kind: 'text'; text: string }
+  | { kind: 'item'; text: string }
+  | { kind: 'table'; head: string[]; rows: { cells: string[]; inactive?: boolean }[] };
+
+/** How the wiki says to get something: its page title and the acquisition section. */
+export interface WikiAcquisition { title: string; blocks: WikiBlock[] }
+
+/** The Guild Wars 2 wiki. It only ever receives page names, never anything about the player. */
+export interface Wiki {
+  /**
+   * The acquisition section of the first of `pages` that exists (the wiki's naming isn't consistent,
+   * so callers pass their guesses best first). `blocks` is empty if it has no such section; null if no page exists.
+   */
+  acquisition(pages: string[]): Promise<WikiAcquisition | null>;
+}
+
 /** Small JSON values kept between visits. Failures (private mode, full storage) are ignored. */
 export interface KeyValueStore {
   get<T>(key: string, fallback: T): T;

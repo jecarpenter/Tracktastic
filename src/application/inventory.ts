@@ -3,6 +3,7 @@ import type { InventoryInfo, ItemUses } from '@/domain/inventory';
 import { WARDROBE } from '@/content/wardrobe';
 import type { Catalogs } from './catalogs';
 import type { Gw2Api } from './ports';
+import type { PriceLoader } from './prices';
 
 const bound = (it: Item) => (it.flags || []).some(f => f === 'AccountBound' || f === 'SoulbindOnAcquire');
 
@@ -11,7 +12,7 @@ const bound = (it: Item) => (it.flags || []).some(f => f === 'AccountBound' || f
  * prices, all achievement progress, unlocked skins and the collection index. Only the account's
  * own endpoints get the key.
  */
-export async function loadInventoryInfo(api: Gw2Api, catalogs: Catalogs, key: string, itemIds: number[]): Promise<InventoryInfo> {
+export async function loadInventoryInfo(api: Gw2Api, catalogs: Catalogs, loadPrices: PriceLoader, key: string, itemIds: number[]): Promise<InventoryInfo> {
   const [itemList, usesModule, progressList, skins, wardrobe, storable] = await Promise.all([
     api.getMany<Item>('/items', itemIds),
     // Large, so it only loads when the inventory page opens
@@ -26,9 +27,7 @@ export async function loadInventoryInfo(api: Gw2Api, catalogs: Catalogs, key: st
   const uses = (usesModule.default || usesModule) as ItemUses;
 
   const tradeable = itemList.filter(i => !bound(i) && !(i.flags || []).includes('NoSell')).map(i => i.id);
-  type RawPrice = { id: number; buys?: { unit_price: number }; sells?: { unit_price: number } };
-  const priceList = await api.getMany<RawPrice>('/commerce/prices', tradeable).catch(() => []);
-  const prices = Object.fromEntries(priceList.map(p => [p.id, { buy: p.buys?.unit_price || 0, sell: p.sells?.unit_price || 0 }]));
+  const prices = await loadPrices(tradeable).catch(() => ({}));
 
   // Collections that ask for these items (or their skins), with names and which step is which
   const achIds = new Set<number>();

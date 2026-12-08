@@ -21,6 +21,10 @@ export const WARDROBE: WardrobeCollection[] = [
   { type: 'mountSkins', accountPath: '/account/mounts/skins', catalogPath: '/mounts/skins', label: 'Mount skins', singular: 'mount skin' },
   { type: 'novelties', accountPath: '/account/novelties', catalogPath: '/novelties', label: 'Novelties', singular: 'novelty' },
   { type: 'dyes', accountPath: '/account/dyes', catalogPath: '/colors', label: 'Dyes', singular: 'dye' },
+  { type: 'mailCarriers', accountPath: '/account/mailcarriers', catalogPath: '/mailcarriers', label: 'Mail carriers', singular: 'mail carrier' },
+  { type: 'jadebots', accountPath: '/account/jadebots', catalogPath: '/jadebots', label: 'Jade bot skins', singular: 'jade bot skin' },
+  { type: 'skiffs', accountPath: '/account/skiffs', catalogPath: '/skiffs', label: 'Skiff skins', singular: 'skiff skin' },
+  { type: 'titles', accountPath: '/account/titles', catalogPath: '/titles', label: 'Titles', singular: 'title' },
 ];
 
 export const wardrobeCollection = (type: WardrobeType) => WARDROBE.find(w => w.type === type)!;
