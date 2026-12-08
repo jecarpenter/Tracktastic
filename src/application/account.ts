@@ -81,8 +81,8 @@ export async function syncAccount(api: Gw2Api, key: string, achievementIds: numb
     when(canInv, () => get<(RawSlot | null)[]>('/account/inventory')),
     // Bags need "inventories"; elite spec training needs "builds"
     when(perms.has('characters'), () => get<RawCharacter[]>('/characters?ids=all')),
-    // Which expansions the account owns
-    optional<{ access?: string[] }>('/account'),
+    // The account name and which expansions it owns
+    optional<{ name?: string; access?: string[] }>('/account'),
     when(canInv && perms.has('unlocks'), () => get<{ id: number }[]>('/account/legendaryarmory').catch(() => [])),
     when(perms.has('unlocks'), () => get<string[]>('/account/mounts/types').catch(() => [])),
     when(perms.has('unlocks'), () => optional<number[]>('/account/recipes')),
@@ -123,7 +123,8 @@ export async function syncAccount(api: Gw2Api, key: string, achievementIds: numb
   }
 
   return {
-    name: token.name,
+    // The account name (Name.1234); the key's own label only if the account couldn't be read
+    name: info?.name || token.name,
     missing,
     syncedAt: new Date(),
     progress: progress && Object.fromEntries(progress.map(p => [p.id, p])),

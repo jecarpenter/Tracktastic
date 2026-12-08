@@ -78,6 +78,7 @@ export interface Bag { label: string; itemId?: number; slots: (BagSlot | null)[]
 
 /** Sections the key can't see are null. */
 export interface AccountSnapshot {
+  /** The GW2 account name, e.g. "Name.1234". */
   name: string;
   missing: string[];
   syncedAt: Date;
