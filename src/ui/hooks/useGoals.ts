@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BitNames, Defs, TrackedEntry } from '@/domain/model';
-import { DEFAULT_TRACKED } from '@/domain/goals';
+import { DEFAULT_TRACKED, isActive } from '@/domain/goals';
 import { neededAchievementIds, trackedGoals } from '@/application/goals';
 import { useServices } from '../services';
 import { useStoredState } from './useStoredState';
@@ -18,7 +18,10 @@ export function useGoals() {
   const [error, setError] = useState('');
 
   const allGoals = useMemo(() => trackedGoals(tracked, defs, bitNames), [tracked, defs, bitNames]);
-  const goals = useMemo(() => allGoals.filter(g => !g.paused), [allGoals]);
+  const goals = useMemo(() => allGoals.filter(isActive), [allGoals]);
+  // Newest first, so the latest win sits at the top of the Completed page
+  const completed = useMemo(() => allGoals.filter(g => g.completedAt)
+    .sort((a, b) => b.completedAt!.localeCompare(a.completedAt!)), [allGoals]);
   const achievementIds = useMemo(() => neededAchievementIds(allGoals), [allGoals]);
   const idsKey = achievementIds.join(',');
 
@@ -48,6 +51,15 @@ export function useGoals() {
     setTracked(t => t.map(x => (x.id === id ? { ...x, paused } : x)));
   }, [setTracked]);
 
+  /** Marks a goal complete (now) or, with false, puts it back among the tracked goals. */
+  const setCompleted = useCallback((id: string, done: boolean) => {
+    setTracked(t => t.map(x => {
+      if (x.id !== id) return x;
+      const { completedAt: _drop, ...rest } = x;
+      return done ? { ...rest, completedAt: new Date().toISOString(), paused: false } : rest;
+    }) as TrackedEntry[]);
+  }, [setTracked]);
+
   /** Removes a goal and returns a function that puts it back where it was. */
   const removeGoal = useCallback((id: string) => {
     const index = tracked.findIndex(t => t.id === id);
@@ -57,9 +69,9 @@ export function useGoals() {
   }, [tracked, setTracked]);
 
   return {
-    allGoals, goals, defs, bitNames, achievementIds, idsKey, loading, error,
+    allGoals, goals, completed, defs, bitNames, achievementIds, idsKey, loading, error,
     /** True while any definition load is running; read during effects to wait for it. */
     busy: () => inFlight.current > 0,
-    addGoal, setPaused, removeGoal,
+    addGoal, setPaused, setCompleted, removeGoal,
   };
 }

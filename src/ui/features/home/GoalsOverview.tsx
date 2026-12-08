@@ -10,7 +10,7 @@ import MapIcon from '@mui/icons-material/MapOutlined';
 import CollectionsIcon from '@mui/icons-material/CollectionsBookmarkOutlined';
 import BackpackIcon from '@mui/icons-material/BackpackOutlined';
 import type { BitNames, Goal, ProgressContext } from '@/domain/model';
-import { goalCategory, groupGoals } from '@/domain/goals';
+import { goalCategory, groupGoals, isActive } from '@/domain/goals';
 import { goalOwned, goalSummary } from '@/domain/progress';
 import { FEATURED_GOALS } from '@/application/goals';
 import { useStoredState } from '../../hooks/useStoredState';
@@ -52,9 +52,9 @@ export default function GoalsOverview({ goals, ctx, bitNames, setManualValue, ac
     ...FEATURED_GOALS.map(f => mine.get(f.id) || f),
     ...goals.filter(g => !FEATURED_IDS.has(g.id)),
   ], [goals, mine]);
-  const isTracked = (g: Goal) => !!mine.get(g.id) && !mine.get(g.id)!.paused;
+  const isTracked = (g: Goal) => !!mine.get(g.id) && isActive(mine.get(g.id)!);
 
-  const tracked = goals.filter(g => !g.paused);
+  const tracked = goals.filter(isActive);
   const summaries = new Map(tracked.map(g => [g.id, goalSummary(ctx, g)]));
   const complete = tracked.filter(g => summaries.get(g.id)!.pct >= 100).length;
   const average = tracked.length ? Math.round(tracked.reduce((n, g) => n + summaries.get(g.id)!.pct, 0) / tracked.length) : 0;
@@ -63,7 +63,7 @@ export default function GoalsOverview({ goals, ctx, bitNames, setManualValue, ac
   const q = query.trim().toLowerCase();
   const shown = q
     ? catalog.filter(g => [g.name, g.subtitle, goalCategory(g)].some(t => t?.toLowerCase().includes(q)))
-    : goals;
+    : goals.filter(g => !g.completedAt); // finished goals live on the Completed page
   const toggleGoal = (id: string) => setOpenGoals(s => {
     const next = new Set(s);
     if (next.has(id)) next.delete(id); else next.add(id);

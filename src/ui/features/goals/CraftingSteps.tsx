@@ -1,5 +1,5 @@
 import { Box, List, ListItem, Paper, Typography } from '@mui/material';
-import { stepState } from '@/domain/progress';
+import { goalOwned, stepState } from '@/domain/progress';
 import { strikeSx, TickBox } from '../../shared/celebrate';
 import { SourceChip } from '../../shared/common';
 import type { GoalViewProps } from '../../types';
@@ -13,12 +13,13 @@ export default function CraftingSteps({ goal, ctx, setManualValue }: GoalViewPro
         {steps.map((step, i) => {
           const [id, name, detail] = step;
           const src = stepState(ctx, goal, step);
+          const owned = goalOwned(ctx, goal);
           return (
             <ListItem key={id} divider={i < steps.length - 1} sx={{ alignItems: 'flex-start', gap: 1 }}>
               <TickBox
                 edge="start" size="small" color="success" sx={{ mt: -0.5 }}
                 checked={!!src} disabled={src === 'api'}
-                title={src === 'api' ? 'Found in your inventory' : undefined}
+                title={owned ? 'Your account already has it' : src === 'api' ? 'Found in your inventory' : undefined}
                 onChange={e => setManualValue(`s:${goal.id}:${id}`, e.target.checked)}
               />
               <Box sx={{ flex: 1, minWidth: 0 }}>

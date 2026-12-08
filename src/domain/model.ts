@@ -173,13 +173,15 @@ export interface Goal {
   only?: Record<number, number[]>;
   build?: BuildSpec | null;
   paused?: boolean;
+  /** When the player marked the goal complete (ISO date). Completed goals leave tracking for the Completed page. */
+  completedAt?: string;
   /** Achievements whose definitions are needed to explain this goal, without being part of it. */
   lookupIds?: number[];
 }
 
 /** How a goal is stored: featured ones by id, the player's own in full. */
 export type TrackedEntry =
-  | { id: string; type: 'featured'; paused?: boolean }
+  | { id: string; type: 'featured'; paused?: boolean; completedAt?: string }
   | (Goal & { type: 'custom' });
 
 // ----- progress -----

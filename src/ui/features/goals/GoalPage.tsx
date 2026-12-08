@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import {
-  Alert, Box, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Skeleton, Stack, Tab, Tabs, Typography,
+  Alert, Box, Button, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Skeleton, Stack, Tab, Tabs, Typography,
 } from '@mui/material';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import DeleteIcon from '@mui/icons-material/DeleteOutlined';
 import PauseIcon from '@mui/icons-material/PauseCircleOutlined';
+import ReplayIcon from '@mui/icons-material/Replay';
+import TrophyIcon from '@mui/icons-material/EmojiEventsOutlined';
 import type { BitNames, Goal, ProgressContext } from '@/domain/model';
 import { bitState, goalOwned, goalSummary } from '@/domain/progress';
 import { useServices } from '../../services';
@@ -15,6 +17,7 @@ import WardrobeList from '../wardrobe/WardrobeList';
 import type { SetManual } from '../../types';
 import AchievementCard from './AchievementCard';
 import BuildPanel from './BuildPanel';
+import CompleteButton from './CompleteButton';
 import CraftingSteps from './CraftingSteps';
 import MasteryList from './MasteryList';
 import MaterialsTable from './MaterialsTable';
@@ -30,11 +33,15 @@ interface Props {
   setManualValue: SetManual;
   onRemove?: (goal: Goal) => void;
   onPause?: (goal: Goal) => void;
+  /** Marks a finished goal complete; without it there's no Complete button. */
+  onComplete?: (goal: Goal) => void;
+  /** Puts a completed goal back among the tracked ones. */
+  onReopen?: (goal: Goal) => void;
   /** Shown inside another page (Home), which already shows the goal's name, progress and options. */
   embedded?: boolean;
 }
 
-export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove, onPause, embedded }: Props) {
+export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove, onPause, onComplete, onReopen, embedded }: Props) {
   const [view, setView] = useState<View>(goal.build ? 'build' : 'achievements');
   const [menuEl, setMenuEl] = useState<HTMLElement | null>(null);
   const s = goalSummary(ctx, goal);
@@ -68,10 +75,17 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
         </Box>
         <IconButton aria-label="Goal options" onClick={e => setMenuEl(e.currentTarget)}><MoreVertIcon /></IconButton>
         <Menu anchorEl={menuEl} open={!!menuEl} onClose={() => setMenuEl(null)}>
-          <MenuItem onClick={() => { setMenuEl(null); onPause?.(goal); }}>
-            <ListItemIcon><PauseIcon fontSize="small" /></ListItemIcon>
-            <ListItemText secondary="Keeps it in your goals">Pause tracking</ListItemText>
-          </MenuItem>
+          {goal.completedAt ? (
+            <MenuItem onClick={() => { setMenuEl(null); onReopen?.(goal); }}>
+              <ListItemIcon><ReplayIcon fontSize="small" /></ListItemIcon>
+              <ListItemText secondary="Moves it back to your tracked goals">Track again</ListItemText>
+            </MenuItem>
+          ) : (
+            <MenuItem onClick={() => { setMenuEl(null); onPause?.(goal); }}>
+              <ListItemIcon><PauseIcon fontSize="small" /></ListItemIcon>
+              <ListItemText secondary="Keeps it in your goals">Pause tracking</ListItemText>
+            </MenuItem>
+          )}
           <MenuItem onClick={() => { setMenuEl(null); onRemove?.(goal); }}>
             <ListItemIcon><DeleteIcon fontSize="small" /></ListItemIcon>
             <ListItemText>Remove from my goals</ListItemText>
@@ -88,8 +102,22 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
         </Typography>
       </Stack>
       {finished > 0 && <Confetti key={finished} />}
+      {goal.completedAt ? (
+        <Alert severity="success" icon={<TrophyIcon />} sx={{ mt: 2 }}
+          action={onReopen && <Button color="inherit" size="small" onClick={() => onReopen(goal)}>Track again</Button>}>
+          Completed on {new Date(goal.completedAt).toLocaleDateString(undefined, { dateStyle: 'long' })}.
+        </Alert>
+      ) : s.pct >= 100 && onComplete && (
+        <CompleteButton goalName={goal.name} onComplete={() => onComplete(goal)} />
+      )}
       </>)}
 
+      {s.owned && (
+        <Alert severity="success" sx={{ mt: 2 }}>
+          {goal.mountType ? 'Your account already has this mount' : 'Your account already has this'}, so the collections and
+          steps below count as done{s.pct < 100 ? '. What\'s left is under Unlocks.' : '.'}
+        </Alert>
+      )}
       {goal.note && <Alert severity="info" icon={false} sx={{ mt: 2 }}>{goal.note}</Alert>}
 
       {views.length > 1 && (
@@ -101,6 +129,12 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
       {current === 'achievements' && goal.sections.map(sec => (
         <Box key={sec.title}>
           <SectionTitle>{sec.title}</SectionTitle>
+          {s.owned && sec === goal.sections[0] && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: -0.5, mb: 1.5 }}>
+              You don't need these any more. They show how far your account got on this route, in case you want them for
+              their own rewards.
+            </Typography>
+          )}
           {sec.auto && (
             <Typography variant="body2" color="text.secondary" sx={{ mt: -0.5, mb: 1.5 }}>
               This goal depends on these achievements even though its own collections don't list them. Each card

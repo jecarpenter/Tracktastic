@@ -101,13 +101,20 @@ export function unlockDone(ctx: ProgressContext, goal: Goal, u: Unlock): { done:
   }
 }
 
-export function stepState({ account, manual }: ProgressContext, goal: Goal, step: Step): Source {
+export function stepState(ctx: ProgressContext, goal: Goal, step: Step): Source {
   const [id, , , itemId] = step;
+  const { account, manual } = ctx;
+  // Having the mount or item means every step on the way to it is behind you
+  if (goalOwned(ctx, goal)) return 'api';
   if (manual[`s:${goal.id}:${id}`]) return 'manual';
   if (itemId && account?.owned?.[itemId]) return 'api';
   return '';
 }
 
+/**
+ * Whether the account already has what the goal unlocks (a mount, a legendary). Those are one-time
+ * unlocks, so the goal is done however it was got: another route's collections don't matter any more.
+ */
 export function goalOwned({ account }: ProgressContext, goal: Goal): boolean {
   if (goal.mountType) return !!account?.mounts?.has(goal.mountType);
   return [goal.itemId, ...(goal.itemIds || [])].some(id => id && (account?.armory?.has(id) || account?.owned?.[id]));
@@ -121,21 +128,26 @@ export interface GoalSummary {
   steps: number;
   stepMax: number;
   pct: number;
+  /** The account already has what the goal unlocks, so its collections and steps count as done. */
+  owned: boolean;
 }
 
 export function goalSummary(ctx: ProgressContext, goal: Goal): GoalSummary {
   if (goal.wardrobe) {
     const w = wardrobeSummary(ctx, goal.wardrobe);
     const pct = w.total ? Math.min(100, Math.round((100 * w.have) / w.total)) : 0;
-    return { done: 0, total: 0, unlocksDone: 0, unlocksTotal: 0, steps: 0, stepMax: 0, pct };
+    return { done: 0, total: 0, unlocksDone: 0, unlocksTotal: 0, steps: 0, stepMax: 0, pct, owned: false };
   }
-  // Each achievement counts equally, so a 40-step collection doesn't drown out a 3-step one
+  // Each achievement counts equally, so a 40-step collection doesn't drown out a 3-step one.
+  // Once the account has the mount or item, the collections that lead to it are done with.
+  const owned = goalOwned(ctx, goal);
   const ids = goal.sections.flatMap(s => s.achievements);
   let done = 0, frac = 0;
   ids.forEach(id => {
     const p = achProgress(ctx, id, goal.only?.[id]);
-    frac += Math.min(p.cur / p.max, 1);
-    if (p.cur >= p.max) done++;
+    const full = owned || p.cur >= p.max;
+    frac += full ? 1 : p.cur / p.max;
+    if (full) done++;
   });
   // Unlocks count one each; a half-stocked consumable counts as half
   let unlocksDone = 0;
@@ -152,6 +164,7 @@ export function goalSummary(ctx: ProgressContext, goal: Goal): GoalSummary {
     // Goals made only of steps (legendaries with no collections) go by their steps
     pct: parts ? Math.round((100 * frac) / parts) : goal.steps?.length ? Math.round((100 * steps) / goal.steps.length) : 0,
     steps, stepMax: goal.steps?.length || 0,
+    owned,
   };
 }
 

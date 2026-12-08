@@ -11,7 +11,7 @@ import { useGoals } from './hooks/useGoals';
 import { useAccount } from './hooks/useAccount';
 import { useStoredRecord } from './hooks/useStoredRecord';
 import { useCloudSync } from './hooks/useCloudSync';
-import { COLLECTIONS_VIEW, HOME_VIEW, INVENTORY_VIEW, MAP_VIEW, MATERIALS_VIEW, TODAY_VIEW } from './views';
+import { COLLECTIONS_VIEW, COMPLETED_VIEW, HOME_VIEW, INVENTORY_VIEW, MAP_VIEW, MATERIALS_VIEW, TODAY_VIEW } from './views';
 import HomePage from './features/home/HomePage';
 import Scenery from './shared/Scenery';
 import { SitesMenu, SitesPanel } from './shared/UsefulSites';
@@ -24,6 +24,7 @@ import InventoryPage from './features/inventory/InventoryPage';
 import MapView from './features/map/MapView';
 import TodayPage from './features/today/TodayPage';
 import CollectionsPage from './features/collections/CollectionsPage';
+import CompletedPage from './features/completed/CompletedPage';
 import ManageGoalsDialog, { type ManageTab } from './features/manage/ManageGoalsDialog';
 
 const viewFromHash = () => decodeURIComponent(window.location.hash.replace(/^#\/?/, '')) || null;
@@ -32,8 +33,8 @@ const viewFromHash = () => decodeURIComponent(window.location.hash.replace(/^#\/
 export default function App() {
   const { catalogs } = useServices();
   const {
-    allGoals, goals, defs, bitNames, achievementIds, idsKey, loading, error: loadError, busy,
-    addGoal: trackGoal, setPaused, removeGoal: untrackGoal,
+    allGoals, goals, completed, defs, bitNames, achievementIds, idsKey, loading, error: loadError, busy,
+    addGoal: trackGoal, setPaused, setCompleted, removeGoal: untrackGoal,
   } = useGoals();
   const {
     apiKey, setApiKey, remember, setRemember, account, syncing, error: syncError, sync,
@@ -48,12 +49,12 @@ export default function App() {
   const recipeGoals = goals.filter(g => goalRecipeItem(g));
   const hasMaterials = recipeGoals.length > 1;
   // The side navigation appears once there's something to navigate: goals, or a connected account
-  const hasNav = goals.length > 0 || !!account;
+  const hasNav = goals.length > 0 || completed.length > 0 || !!account;
   // The site's bare address opens Home; only a page named in the URL opens that page
   const [view, setView] = useState<string | null>(viewFromHash);
   const activeView = (view === MATERIALS_VIEW && hasMaterials) || (view === MAP_VIEW && goals.length) || (view === INVENTORY_VIEW && hasNav)
-    || view === TODAY_VIEW || view === COLLECTIONS_VIEW ? view
-    : goals.some(g => g.id === view) ? view : view === HOME_VIEW || !view ? HOME_VIEW : goals[0]?.id || HOME_VIEW;
+    || view === TODAY_VIEW || view === COLLECTIONS_VIEW || view === COMPLETED_VIEW ? view
+    : [...goals, ...completed].some(g => g.id === view) ? view : view === HOME_VIEW || !view ? HOME_VIEW : goals[0]?.id || HOME_VIEW;
   useEffect(() => {
     if (viewFromHash() === activeView) return;
     // Filling in a bare address replaces it, so Back doesn't land on the same page twice
@@ -71,13 +72,27 @@ export default function App() {
   const [notice, setNotice] = useState<{ message: string; undo: () => void } | null>(null);
 
   const addGoal = (entry: TrackedEntry) => {
-    trackGoal(entry);
+    // Adding a goal already completed brings it back to tracking
+    if (completed.some(g => g.id === entry.id)) setCompleted(entry.id, false);
+    else trackGoal(entry);
     setView(entry.id);
     setManage({ open: true, tab: 'mine' });
   };
   const pauseGoal = (goal: Goal) => {
     setPaused(goal.id, true);
     setNotice({ message: `Paused ${goal.name}. It stays in Manage goals.`, undo: () => { setPaused(goal.id, false); setView(goal.id); } });
+  };
+  // The Complete button: the goal moves to the Completed page, which opens with it shining
+  const [fresh, setFresh] = useState<string | null>(null);
+  const completeGoal = (goal: Goal) => {
+    setCompleted(goal.id, true);
+    setFresh(goal.id);
+    setView(COMPLETED_VIEW);
+    setNotice({ message: `${goal.name} completed!`, undo: () => { setCompleted(goal.id, false); setView(goal.id); } });
+  };
+  const reopenGoal = (goal: Goal) => {
+    setCompleted(goal.id, false);
+    setView(goal.id);
   };
   const removeGoal = (goal: Goal) => {
     const restore = untrackGoal(goal.id);
@@ -94,6 +109,7 @@ export default function App() {
       const existing = allGoals.find(g => g.id === id);
       if (on) {
         if (!existing) trackGoal({ id, type: 'featured' });
+        else if (existing.completedAt) setCompleted(id, false);
         else if (existing.paused) setPaused(id, false);
       } else if (existing && !existing.paused) {
         names.push(existing.name);
@@ -137,13 +153,15 @@ export default function App() {
     () => ({ defs, account, manual, defsLoaded: !loading, wardrobeTotals }),
     [defs, account, manual, loading, wardrobeTotals],
   );
-  const activeGoal = goals.find(g => g.id === activeView);
+  const activeGoal = goals.find(g => g.id === activeView) || completed.find(g => g.id === activeView);
   const navProps = {
     goals, ctx, active: activeView, onSelect: setView, showMaterials: hasMaterials,
-    onManage: () => setManage({ open: true, tab: 'mine' }), pausedCount: allGoals.length - goals.length,
+    onManage: () => setManage({ open: true, tab: 'mine' }), pausedCount: allGoals.filter(g => g.paused && !g.completedAt).length,
+    completedCount: completed.length,
   };
   const openAccount = () => setAccountOpen(true);
   const page = activeView === TODAY_VIEW ? <TodayPage account={account} apiKey={apiKey} onConnect={openAccount} />
+    : activeView === COMPLETED_VIEW ? <CompletedPage goals={completed} fresh={fresh} onOpen={setView} onReopen={reopenGoal} />
     : activeView === COLLECTIONS_VIEW ? <CollectionsPage ctx={ctx} goals={allGoals} setManualValue={setManualValue} onTrack={openCollection} onConnect={openAccount} />
       : null;
   const home = (
@@ -214,7 +232,7 @@ export default function App() {
           }}>
             <Box sx={{ gridArea: 'mobile', display: { md: 'none' } }}><MobileNav {...navProps} /></Box>
             <Box sx={{ gridArea: 'pages', display: { xs: 'none', md: 'block' }, position: { lg: 'sticky' }, top: 80 }}>
-              <PageNav goals={goals} active={activeView} onSelect={setView} />
+              <PageNav goals={goals} active={activeView} onSelect={setView} completedCount={completed.length} />
               <Box sx={{ mt: 2 }}><SitesPanel /></Box>
             </Box>
             <Box sx={{
@@ -240,7 +258,8 @@ export default function App() {
                 </>
               ) : activeGoal && (
                 <GoalPage key={activeGoal.id} goal={activeGoal} ctx={ctx} bitNames={bitNames}
-                  setManualValue={setManualValue} onRemove={removeGoal} onPause={pauseGoal} />
+                  setManualValue={setManualValue} onRemove={removeGoal} onPause={pauseGoal}
+                  onComplete={completeGoal} onReopen={reopenGoal} />
               ))}
             </Box>
           </Box>
@@ -274,7 +293,7 @@ export default function App() {
       <ManageGoalsDialog
         open={manage.open} tab={manage.tab} onTab={tab => setManage(m => ({ ...m, tab }))}
         onClose={() => setManage(m => ({ ...m, open: false }))}
-        goals={allGoals} ctx={ctx} onAdd={addGoal} onPause={setPaused} onRemove={removeGoal}
+        goals={allGoals.filter(g => !g.completedAt)} ctx={ctx} onAdd={addGoal} onPause={setPaused} onRemove={removeGoal}
         onOpen={id => { setView(id); setManage(m => ({ ...m, open: false })); }}
       />
       <Snackbar

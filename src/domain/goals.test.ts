@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { groupGoals, newCustomGoal, resolveGoal } from './goals';
+import { groupGoals, newCustomGoal, isActive, resolveGoal } from './goals';
 import { goal } from './testFixtures';
 
 describe('resolveGoal', () => {
   const featured = new Map([['aurora', goal({ id: 'aurora', name: 'Aurora' })]]);
+
+  it('keeps the date a featured goal was completed, and leaves it out of the active goals', () => {
+    const g = resolveGoal({ id: 'aurora', type: 'featured', completedAt: '2026-12-08T20:00:00.000Z' }, featured)!;
+    expect(g.completedAt).toBe('2026-12-08T20:00:00.000Z');
+    expect(isActive(g)).toBe(false);
+    expect(isActive(resolveGoal({ id: 'aurora', type: 'featured' }, featured)!)).toBe(true);
+  });
 
   it('looks featured goals up by id and keeps their paused flag', () => {
     expect(resolveGoal({ id: 'aurora', type: 'featured', paused: true }, featured)).toMatchObject({ name: 'Aurora', paused: true });

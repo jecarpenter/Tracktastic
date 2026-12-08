@@ -7,12 +7,13 @@ import MapIcon from '@mui/icons-material/MapOutlined';
 import BackpackIcon from '@mui/icons-material/BackpackOutlined';
 import TodayIcon from '@mui/icons-material/EventAvailableOutlined';
 import CollectionsIcon from '@mui/icons-material/CollectionsBookmarkOutlined';
+import TrophyIcon from '@mui/icons-material/EmojiEventsOutlined';
 import type { Goal, ProgressContext } from '@/domain/model';
 import { groupGoals } from '@/domain/goals';
 import { goalSummary } from '@/domain/progress';
 import { useStoredState } from '../../hooks/useStoredState';
 import { Progress } from '../../shared/common';
-import { COLLECTIONS_VIEW, HOME_VIEW, INVENTORY_VIEW, MAP_VIEW, MATERIALS_VIEW, TODAY_VIEW } from '../../views';
+import { COLLECTIONS_VIEW, COMPLETED_VIEW, HOME_VIEW, INVENTORY_VIEW, MAP_VIEW, MATERIALS_VIEW, TODAY_VIEW } from '../../views';
 
 /** Pages that aren't a goal, in the order the navigation lists them. */
 const PAGES = [
@@ -21,8 +22,11 @@ const PAGES = [
   { view: MAP_VIEW, label: 'By map', hint: 'Everything left, map by map', Icon: MapIcon },
   { view: COLLECTIONS_VIEW, label: 'Collections', hint: 'Minis, dyes, skins and more', Icon: CollectionsIcon },
   { view: INVENTORY_VIEW, label: 'Inventory', hint: 'What to keep, and find any item', Icon: BackpackIcon },
+  { view: COMPLETED_VIEW, label: 'Completed', hint: 'Every goal you\'ve finished', Icon: TrophyIcon },
 ];
-const pagesFor = (goals: Goal[]) => PAGES.filter(p => p.view !== MAP_VIEW || goals.length);
+// By map needs goals to plan; Completed appears with the first finished goal
+const pagesFor = (goals: Goal[], completedCount: number) =>
+  PAGES.filter(p => (p.view !== MAP_VIEW || goals.length) && (p.view !== COMPLETED_VIEW || completedCount));
 
 interface Props {
   goals: Goal[];
@@ -31,12 +35,13 @@ interface Props {
   onSelect: (view: string) => void;
   onManage: () => void;
   pausedCount: number;
+  completedCount: number;
   showMaterials: boolean;
 }
 
 /** On wide screens: the column of pages (Home, Today, By map…). */
-export function PageNav({ goals, active, onSelect }: Pick<Props, 'goals' | 'active' | 'onSelect'>) {
-  const pages = pagesFor(goals);
+export function PageNav({ goals, active, onSelect, completedCount }: Pick<Props, 'goals' | 'active' | 'onSelect' | 'completedCount'>) {
+  const pages = pagesFor(goals, completedCount);
   return (
     <Paper component="nav" aria-label="Pages" sx={{ overflow: 'hidden' }}>
       <List disablePadding>
@@ -67,8 +72,8 @@ export function GoalsPanel({ goals, ctx, active, onSelect, onManage, pausedCount
       )}
       <List disablePadding>
         {groupGoals(goals).map(([category, list]) => {
-          // A category folds away unless it holds the open goal
-          const open = !collapsed[category] || list.some(g => g.id === active);
+          // A category stays the way the player left it, even when it holds the open goal
+          const open = !collapsed[category];
           return (
             <Box key={category}>
               <ListItemButton onClick={() => setCollapsed(c => ({ ...c, [category]: open }))} aria-expanded={open} sx={{ py: 0.5 }}>
@@ -83,7 +88,10 @@ export function GoalsPanel({ goals, ctx, active, onSelect, onManage, pausedCount
                     <ListItemButton key={g.id} selected={g.id === active} onClick={() => onSelect(g.id)} sx={{ display: 'block', py: 1.25 }}>
                       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}>
                         <ListItemText primary={g.name} slotProps={{ primary: { noWrap: true, sx: { fontWeight: 600 } } }} sx={{ my: 0, minWidth: 0 }} />
-                        <Box component="span" sx={{ fontSize: 12, color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>{s.pct}%</Box>
+                        {/* A finished goal waits for its Complete button: say so */}
+                        <Box component="span" sx={{ fontSize: 12, fontVariantNumeric: 'tabular-nums', flex: 'none', ...(s.pct >= 100 ? { color: 'success.main', fontWeight: 700 } : { color: 'text.secondary' }) }}>
+                          {s.pct >= 100 ? '✓ Ready' : `${s.pct}%`}
+                        </Box>
                       </Stack>
                       <Box sx={{ mt: 0.75 }}><Progress value={s.pct} max={100} height={5} /></Box>
                     </ListItemButton>
@@ -113,12 +121,15 @@ export function GoalsPanel({ goals, ctx, active, onSelect, onManage, pausedCount
 }
 
 /** On phones: every page and goal as scrollable tabs. */
-export function MobileNav({ goals, active, onSelect, onManage, showMaterials }: Props) {
+export function MobileNav({ goals, active, onSelect, onManage, showMaterials, completedCount }: Props) {
   const ordered = groupGoals(goals).flatMap(([, list]) => list);
+  // A completed goal's page has no tab of its own, so it shows under Completed
+  const tabs = [...pagesFor(goals, completedCount).map(p => p.view), ...ordered.map(g => g.id), ...(showMaterials ? [MATERIALS_VIEW] : [])];
+  const value = active && tabs.includes(active) ? active : completedCount ? COMPLETED_VIEW : false;
   return (
     <Stack direction="row" sx={{ alignItems: 'center', borderBottom: 1, borderColor: 'divider' }}>
-      <Tabs value={active || false} onChange={(_, v: string) => onSelect(v)} variant="scrollable" allowScrollButtonsMobile sx={{ flex: 1, minWidth: 0 }}>
-        {pagesFor(goals).map(p => <Tab key={p.view} value={p.view} label={p.label} />)}
+      <Tabs value={value} onChange={(_, v: string) => onSelect(v)} variant="scrollable" allowScrollButtonsMobile sx={{ flex: 1, minWidth: 0 }}>
+        {pagesFor(goals, completedCount).map(p => <Tab key={p.view} value={p.view} label={p.label} />)}
         {ordered.map(g => <Tab key={g.id} value={g.id} label={g.name} />)}
         {showMaterials && <Tab value={MATERIALS_VIEW} label="Materials" />}
       </Tabs>

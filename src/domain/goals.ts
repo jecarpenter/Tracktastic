@@ -2,7 +2,8 @@ import type { Goal, TrackedEntry } from './model';
 
 // The player's goals are stored as { id, type: 'featured' } for hand-made goals, or the whole
 // definition for goals the player built: { id, type: 'custom', name, subtitle, sections }.
-// Either can carry `paused: true` to keep the goal without actively tracking it.
+// Either can carry `paused: true` to keep the goal without actively tracking it, or `completedAt`
+// once the player has marked it complete.
 
 /** New visitors start with nothing tracked and land on the home page. */
 export const DEFAULT_TRACKED: TrackedEntry[] = [];
@@ -11,12 +12,15 @@ export const DEFAULT_TRACKED: TrackedEntry[] = [];
 export function resolveGoal(entry: TrackedEntry, featured: ReadonlyMap<string, Goal>): Goal | null {
   if (entry.type === 'featured') {
     const g = featured.get(entry.id);
-    return g ? { ...g, type: 'featured', paused: !!entry.paused } : null;
+    return g ? { ...g, type: 'featured', paused: !!entry.paused, ...(entry.completedAt && { completedAt: entry.completedAt }) } : null;
   }
   return entry;
 }
 
-export const goalAchievementIds = (goal: Goal) => goal.sections.flatMap(s => s.achievements);
+/** Goals the player is working on: not paused and not yet marked complete. */
+export const isActive = (g: Goal) => !g.paused && !g.completedAt;
+
+export const goalAchievementIds =(goal: Goal) => goal.sections.flatMap(s => s.achievements);
 
 // Categories in display order. Featured goals carry their own `kind`; build kits are 'Build',
 // and achievement goals the player made have none.

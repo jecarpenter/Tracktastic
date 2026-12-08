@@ -96,6 +96,21 @@ describe('goalSummary', () => {
     expect(goalSummary(ctx({ manual: { 's:leg:a': true } }), g)).toMatchObject({ steps: 1, stepMax: 4, pct: 25 });
   });
 
+  it('counts a mount the account already has as done, whatever route it took', () => {
+    const defs = defsOf(ach(1, { bits: bits(14) }));
+    const g = goal({ id: 'sky', mountType: 'skyscale', sections: [{ title: 'S', achievements: [1] }], steps: [['a', 'A', '']] });
+    const c = ctx({ defs, account: account({ mounts: new Set(['skyscale']) }) });
+    expect(goalSummary(c, g)).toMatchObject({ owned: true, done: 1, total: 1, steps: 1, stepMax: 1, pct: 100 });
+    expect(stepState(c, g, ['a', 'A', ''])).toBe('api');
+    expect(goalSummary(ctx({ defs }), g)).toMatchObject({ owned: false, done: 0, pct: 0 });
+  });
+
+  it('still counts an owned mount\'s mastery track on its own', () => {
+    const g = goal({ mountType: 'raptor', steps: [['a', 'A', '']], unlocks: [{ kind: 'mastery', id: 14, name: 'Raptor', levels: 4 }] });
+    const c = ctx({ account: account({ mounts: new Set(['raptor']), masteries: { 14: 2 } }) });
+    expect(goalSummary(c, g)).toMatchObject({ owned: true, steps: 1, unlocksDone: 0, pct: 50 });
+  });
+
   it('uses the wishlist for wardrobe goals when there is one', () => {
     const g = goal({ wardrobe: 'gliders' });
     const c = ctx({
