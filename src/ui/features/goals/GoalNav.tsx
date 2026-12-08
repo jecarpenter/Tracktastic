@@ -20,7 +20,7 @@ const PAGES = [
   { view: TODAY_VIEW, label: 'Today', hint: 'Dailies, weeklies and resets', Icon: TodayIcon },
   { view: MAP_VIEW, label: 'By map', hint: 'Everything left, map by map', Icon: MapIcon },
   { view: COLLECTIONS_VIEW, label: 'Collections', hint: 'Minis, dyes, skins and more', Icon: CollectionsIcon },
-  { view: INVENTORY_VIEW, label: 'Inventory', hint: 'What to keep and what can go', Icon: BackpackIcon },
+  { view: INVENTORY_VIEW, label: 'Inventory', hint: 'What to keep, and find any item', Icon: BackpackIcon },
 ];
 const pagesFor = (goals: Goal[]) => PAGES.filter(p => p.view !== MAP_VIEW || goals.length);
 

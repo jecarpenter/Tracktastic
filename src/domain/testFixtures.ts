@@ -5,7 +5,7 @@ import type { AccountSnapshot, AchievementDef, Defs, Goal, ProgressContext } fro
 export function account(over: Partial<AccountSnapshot> = {}): AccountSnapshot {
   return {
     name: 'Test.1234', missing: [], syncedAt: new Date(0),
-    progress: {}, wallet: {}, owned: {}, stacks: [], bags: {}, armory: new Set(), mounts: new Set(), recipes: new Set(),
+    progress: {}, wallet: {}, owned: {}, stacks: [], bags: {}, equipped: [], armory: new Set(), mounts: new Set(), recipes: new Set(),
     specs: {}, access: new Set(), characters: [], wardrobe: {}, masteries: {}, masteryPoints: {},
     ...over,
   };

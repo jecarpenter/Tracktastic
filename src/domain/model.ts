@@ -64,6 +64,12 @@ export type WardrobeType =
 /** One stack of an item and where it sits: a character name, Bank, Shared slots or Material storage. */
 export interface Stack { id: number; count: number; where: string; binding: string; skin?: number }
 
+/**
+ * Gear a character has on, or keeps in one of its equipment templates. Items equipped from the
+ * Legendary Armory are flagged, since the armory holds them rather than the character.
+ */
+export interface EquippedItem { id: number; character: string; slot: string; inTemplate?: boolean; fromArmory?: boolean }
+
 export interface CharacterSummary {
   name: string;
   profession: string;
@@ -93,6 +99,8 @@ export interface AccountSnapshot {
   stacks: Stack[] | null;
   /** Place (character name, Bank, Shared slots) → its bags as laid out in game. */
   bags: Record<string, Bag[]> | null;
+  /** Gear on each character, or in its equipment templates. */
+  equipped: EquippedItem[] | null;
   armory: Set<number> | null;
   mounts: Set<string> | null;
   recipes: Set<number> | null;

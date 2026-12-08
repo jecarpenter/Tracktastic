@@ -5,7 +5,7 @@ compatibility_date = "2026-12-01"
 
 [vars]
 # Sites allowed to call the service: the hosted app and local development
-ALLOWED_ORIGINS = "https://jecarpenter.github.io,http://localhost:5173,http://localhost:4173"
+ALLOWED_ORIGINS = "https://tracktastic.gg,https://www.tracktastic.gg,https://jecarpenter.github.io,http://localhost:5173,http://localhost:4173"
 
 # One small JSON document per GW2 account (the id comes from `npx wrangler kv namespace create SYNC`)
 [[kv_namespaces]]

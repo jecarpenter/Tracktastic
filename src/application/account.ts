@@ -1,5 +1,5 @@
 import type {
-  AccountSnapshot, AchievementDef, AchievementProgress, Bag, BagSlot, BitNames, CharacterSummary, Stack, WardrobeType,
+  AccountSnapshot, AchievementDef, AchievementProgress, Bag, BagSlot, BitNames, CharacterSummary, EquippedItem, Stack, WardrobeType,
 } from '@/domain/model';
 import { REQUIRED_PERMISSIONS } from '@/content/permissions';
 import { WARDROBE } from '@/content/wardrobe';
@@ -40,6 +40,22 @@ export interface RawCharacter {
   crafting?: CharacterSummary['crafting'];
   bags?: ({ id: number; size: number; inventory?: (RawSlot | null)[] } | null)[];
   training?: { id: number; done: boolean }[];
+  /** Needs the "builds" permission. */
+  equipment?: { id: number; slot?: string; location?: string }[];
+}
+
+/** Gear on each character or in its templates; items that only sit in the Legendary Armory are left out. */
+export function equippedItems(chars: RawCharacter[] | null): EquippedItem[] | null {
+  if (!chars?.some(c => c.equipment)) return null;
+  return chars.flatMap(c => (c.equipment || [])
+    .filter(e => e.id && e.location !== 'LegendaryArmory')
+    .map((e): EquippedItem => ({
+      id: e.id,
+      character: c.name,
+      slot: e.slot || '',
+      ...(e.location === 'Armory' && { inTemplate: true }),
+      ...(e.location === 'EquippedFromLegendaryArmory' && { fromArmory: true }),
+    })));
 }
 
 const BANK_TAB = 30;
@@ -133,6 +149,7 @@ export async function syncAccount(api: Gw2Api, key: string, achievementIds: numb
     owned,
     stacks,
     bags,
+    equipped: equippedItems(chars),
     armory: armory && new Set(armory.map(a => a.id)),
     mounts: mounts && new Set(mounts),
     recipes: recipes && new Set(recipes),

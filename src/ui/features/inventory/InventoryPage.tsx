@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react';
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, CircularProgress, Dialog, DialogContent,
-  DialogTitle, FormControlLabel, IconButton, InputAdornment, MenuItem, Stack, Switch, TextField, ToggleButton,
-  ToggleButtonGroup, Typography,
+  DialogTitle, Divider, FormControlLabel, IconButton, InputAdornment, MenuItem, Stack, Switch, Tab as MuiTab, Tabs, TextField,
+  ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
+import FindItemPage from '../search/FindItemPage';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import SearchIcon from '@mui/icons-material/Search';
 import CloseIcon from '@mui/icons-material/Close';
 import GridIcon from '@mui/icons-material/GridViewOutlined';
 import ListIcon from '@mui/icons-material/ViewListOutlined';
-import type { AccountSnapshot, Goal, ProgressContext } from '@/domain/model';
+import type { AccountSnapshot, Bag, BagSlot, Goal, ProgressContext } from '@/domain/model';
 import {
   analyzeInventory, coins, goalNeeds, LET_GO, VERDICT_ORDER, type InventoryRow, type Verdict,
 } from '@/domain/inventory';
@@ -21,6 +22,8 @@ import { ItemDetails, ItemIcon, typeLabel, VerdictChip, whereLabel } from './Ite
 import { RARITY, VERDICT_META } from './verdicts';
 
 const PAGE = 50;
+/** The "Bags of" choice that shows everything the account holds in one grid. */
+const WHOLE_ACCOUNT = '__account';
 type Sort = 'verdict' | 'value' | 'name';
 type Mode = 'bags' | 'list';
 /** A single verdict, every "let it go" verdict together, or everything. */
@@ -31,15 +34,20 @@ interface Props {
   apiKey: string;
   goals: Goal[];
   ctx: ProgressContext;
+  onConnect: () => void;
 }
+/** The advice on what to keep, or searching the account for an item. */
+type Tab = 'advice' | 'find';
 
-export default function InventoryPage({ account, apiKey, goals, ctx }: Props) {
+export default function InventoryPage({ account, apiKey, goals, ctx, onConnect }: Props) {
   const services = useServices();
+  const [tab, setTab] = useStoredState<Tab>('inventoryTab', 'advice');
   const [mode, setMode] = useStoredState<Mode>('inventoryMode', 'bags');
   const [filter, setFilter] = useState<Filter>('all');
   const [place, setPlace] = useState('carried');
   const [pickedBagPlace, setBagPlace] = useStoredState<string>('inventoryBags', '');
   const [combined, setCombined] = useStoredState('inventoryCombined', false);
+  const [withStorage, setWithStorage] = useStoredState('inventoryWithStorage', false);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('verdict');
   const [shown, setShown] = useState(PAGE);
@@ -67,10 +75,24 @@ export default function InventoryPage({ account, apiKey, goals, ctx }: Props) {
     const shared = ['Bank', 'Shared slots'];
     return [...names.filter(n => !shared.includes(n)), ...shared.filter(n => names.includes(n))];
   }, [bags]);
-  const bagPlace = bagPlaces.includes(pickedBagPlace) ? pickedBagPlace : bagPlaces[0] || '';
+  const bagPlace = pickedBagPlace === WHOLE_ACCOUNT || bagPlaces.includes(pickedBagPlace) ? pickedBagPlace : bagPlaces[0] || '';
+  const whole = bagPlace === WHOLE_ACCOUNT;
+  const counted = (where: string) => withStorage || where !== 'Material storage';
+
+  // The whole account as one grid: every item once with its total, grouped by type then A–Z
+  const accountBag = useMemo((): Bag | null => {
+    if (!whole || !stacks || !info) return null;
+    const totals = new Map<number, number>();
+    stacks.forEach(s => { if (withStorage || s.where !== 'Material storage') totals.set(s.id, (totals.get(s.id) || 0) + s.count); });
+    const item = (id: number) => info.items[id];
+    const slots = [...totals]
+      .sort(([a], [b]) => (item(a)?.type || '').localeCompare(item(b)?.type || '') || (item(a)?.name || '').localeCompare(item(b)?.name || ''))
+      .map(([id, count]): BagSlot => ({ id, count, binding: '' }));
+    return { label: withStorage ? 'Whole account, with material storage' : 'Whole account', slots };
+  }, [whole, stacks, info, withStorage]);
 
   const inPlace = (r: InventoryRow) => {
-    if (mode === 'bags') return !!r.where[bagPlace];
+    if (mode === 'bags') return whole ? Object.keys(r.where).some(counted) : !!r.where[bagPlace];
     return place === 'all' ? true
       : place === 'carried' ? Object.keys(r.where).some(w => w !== 'Material storage')
         : !!r.where[place];
@@ -88,17 +110,30 @@ export default function InventoryPage({ account, apiKey, goals, ctx }: Props) {
   const letGo = byPlace.filter(r => LET_GO.has(r.verdict));
   const letGoValue = letGo.reduce((n, r) => n + r.value, 0);
   // In the bags, count slots rather than kinds of item: that's the space the player gets back
-  const bagSlots = (bags?.[bagPlace] || []).flatMap(b => b.slots);
+  const bagSlots = whole ? accountBag?.slots || [] : (bags?.[bagPlace] || []).flatMap(b => b.slots);
   const freeable = bagSlots.filter(s => s && LET_GO.has(rowById.get(s.id)?.verdict as Verdict)).length;
 
   const reset = () => setShown(PAGE);
   const pick = (f: Filter) => { setFilter(filter === f ? 'all' : f); reset(); };
 
+  const tabs = (
+    <>
+      <Typography variant="h5" component="h2" sx={{ fontWeight: 700 }}>Inventory</Typography>
+      <Tabs value={tab} onChange={(_, t: Tab) => setTab(t)} sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}>
+        <MuiTab value="advice" label="Keep or let go" />
+        <MuiTab value="find" label="Find an item" />
+      </Tabs>
+    </>
+  );
+  if (tab === 'find') {
+    return <Box>{tabs}<FindItemPage account={account} onConnect={onConnect} embedded /></Box>;
+  }
+
   return (
     <Box>
+      {tabs}
       <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ alignItems: 'flex-start', gap: { xs: 0, sm: 2 }, mb: { xs: 2, sm: 0 } }}>
         <Box sx={{ flex: 1 }}>
-          <Typography variant="h5" component="h2" sx={{ fontWeight: 700 }}>Inventory</Typography>
           <Typography color="text.secondary" sx={{ mb: 2 }}>
             What every item is, whether a goal or an unfinished collection still needs it, and what to do with it if
             nothing does. Hover an item for the advice; click it for recipes and the wiki.
@@ -130,7 +165,9 @@ export default function InventoryPage({ account, apiKey, goals, ctx }: Props) {
             </Alert>
           )}
           <Alert severity="success" icon={false} sx={{ mb: 2 }}>
-            {mode === 'bags'
+            {mode === 'bags' && whole
+              ? <><strong>{freeable}</strong> of the {bagSlots.length} kinds of items on your account look safe to sell, salvage or destroy</>
+              : mode === 'bags'
               ? <><strong>{freeable}</strong> of the {bagSlots.filter(Boolean).length} filled slots here hold items that look safe to sell, salvage or destroy</>
               : <><strong>{letGo.length}</strong> of {byPlace.length} kinds of items look safe to sell, salvage or destroy</>}
             {letGoValue > 0 && <> (about <strong>{coins(letGoValue)}</strong> together)</>}.
@@ -158,10 +195,17 @@ export default function InventoryPage({ account, apiKey, goals, ctx }: Props) {
             {mode === 'bags' ? (
               <>
                 <TextField select size="small" label="Bags of" value={bagPlace} onChange={e => setBagPlace(e.target.value)} sx={{ minWidth: 220 }}>
+                  <MenuItem value={WHOLE_ACCOUNT}>Whole account, combined</MenuItem>
+                  <Divider />
                   {bagPlaces.map(p => <MenuItem key={p} value={p}>{p}</MenuItem>)}
                 </TextField>
-                <FormControlLabel sx={{ mx: 0, flex: 'none' }} label="Combine bags"
-                  control={<Switch size="small" checked={combined} onChange={e => setCombined(e.target.checked)} />} />
+                {whole ? (
+                  <FormControlLabel sx={{ mx: 0, flex: 'none' }} label="Include material storage"
+                    control={<Switch size="small" checked={withStorage} onChange={e => setWithStorage(e.target.checked)} />} />
+                ) : (
+                  <FormControlLabel sx={{ mx: 0, flex: 'none' }} label="Combine bags"
+                    control={<Switch size="small" checked={combined} onChange={e => setCombined(e.target.checked)} />} />
+                )}
               </>
             ) : (
               <>
@@ -181,7 +225,7 @@ export default function InventoryPage({ account, apiKey, goals, ctx }: Props) {
 
           {mode === 'bags' ? (
             bagPlaces.length ? (
-              <BagGrid bags={bags?.[bagPlace] || []} combined={combined} title={bagPlace === 'Bank' ? 'Bank' : `${bagPlace}'s bags`} rows={rowById} items={info.items} lit={matches} onSelect={setSelected} />
+              <BagGrid bags={whole ? (accountBag ? [accountBag] : []) : bags?.[bagPlace] || []} combined={!whole && combined} title={bagPlace === 'Bank' ? 'Bank' : `${bagPlace}'s bags`} rows={rowById} items={info.items} lit={matches} onSelect={setSelected} />
             ) : (
               <Alert severity="info">No bags to show. Bags need a key with both the "inventories" and "characters" permissions.</Alert>
             )

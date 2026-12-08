@@ -216,7 +216,7 @@ export default function App() {
                 <MapView goals={goals} ctx={ctx} bitNames={bitNames} setManualValue={setManualValue}
                   overrides={mapOverrides} setOverride={setMapOverride} />
               ) : activeView === INVENTORY_VIEW ? (
-                <InventoryPage account={account} apiKey={apiKey} goals={goals} ctx={ctx} />
+                <InventoryPage account={account} apiKey={apiKey} goals={goals} ctx={ctx} onConnect={openAccount} />
               ) : activeView === MATERIALS_VIEW ? (
                 <>
                   <Typography variant="h5" component="h2" sx={{ fontWeight: 700 }}>All materials</Typography>
