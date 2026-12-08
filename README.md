@@ -63,7 +63,7 @@ npm test        # tests only
 
 ## Layout
 
-The code follows Clean Architecture; [ARCHITECTURE.md](ARCHITECTURE.md) explains the layers and how they map
+The code follows Clean Architecture; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the layers and how they map
 onto React.
 
 - `src/domain/`: the game rules and types, pure TypeScript (progress, dependencies, builds, maps, inventory advice)

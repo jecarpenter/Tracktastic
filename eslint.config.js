@@ -3,13 +3,13 @@ import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
-// The dependency rule (see ARCHITECTURE.md): each layer may only import the layers inside it.
+// The dependency rule (see docs/ARCHITECTURE.md): each layer may only import the layers inside it.
 //   domain ← content ← application ← infrastructure / ui
 // A layer reaching outward is an error, whether it's written as '@/ui/…' or '../../ui/…'.
 const layer = name => `^(@/|(\\.\\./)+)${name}(/|$)`;
 const forbid = (layers, extra = []) => ['error', {
   patterns: [
-    ...layers.map(l => ({ regex: layer(l), message: `This layer must not depend on ${l} (see ARCHITECTURE.md).` })),
+    ...layers.map(l => ({ regex: layer(l), message: `This layer must not depend on ${l} (see docs/ARCHITECTURE.md).` })),
     ...extra,
   ],
 }];
