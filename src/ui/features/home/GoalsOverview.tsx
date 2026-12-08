@@ -122,7 +122,7 @@ export default function GoalsOverview({ goals, ctx, bitNames, setManualValue, ac
       <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ alignItems: { sm: 'center' }, gap: 1.5, mt: 3, mb: 1 }}>
         <Typography variant="h6" component="h3" sx={{ fontWeight: 700, flex: 1 }}>{q ? 'Every goal' : 'Your goals by category'}</Typography>
         <TextField
-          size="small" placeholder="Find more goals: greatsword, griffon…" value={query} onChange={e => setQuery(e.target.value)}
+          size="small" placeholder="Find more goals" value={query} onChange={e => setQuery(e.target.value)}
           sx={{ width: { sm: 320 } }}
           slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }}
         />

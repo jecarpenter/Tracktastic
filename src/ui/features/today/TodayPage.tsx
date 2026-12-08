@@ -82,10 +82,6 @@ export default function TodayPage({ account, apiKey, onConnect }: Props) {
           Your API key can't see daily progress. Make a key with the <b>progression</b> permission and connect it again.
         </Alert>
       )}
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-        The API can be a few minutes behind the game.
-      </Typography>
-
       {!data ? (
         [0, 1, 2].map(i => <Skeleton key={i} variant="rounded" height={120} sx={{ mt: 2 }} />)
       ) : (

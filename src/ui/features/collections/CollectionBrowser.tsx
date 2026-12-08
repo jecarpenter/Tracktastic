@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Avatar, Box, Button, ButtonBase, InputAdornment, Paper, Skeleton, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  alpha,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import CheckIcon from '@mui/icons-material/CheckCircle';
@@ -114,15 +115,28 @@ export default function CollectionBrowser({ type, ctx, setManualValue }: Props) 
             const price = bestPrice(e.items, prices);
             const starred = !!ctx.manual[wishKey(type, e.id)];
             return (
-              <Paper key={e.id} variant="outlined" sx={{ position: 'relative', overflow: 'hidden', borderColor: got ? 'success.main' : undefined }}>
-                <ButtonBase onClick={() => setOpenId(e.id)} title={e.name}
+              // Unlocked entries get a green card, so a page can be read at a glance
+              <Paper key={e.id} variant="outlined" sx={theme => ({
+                position: 'relative', overflow: 'hidden',
+                // Doubled up to outrank the theme's own (dark mode) card colours
+                ...(got && {
+                  '&&': {
+                    borderColor: theme.palette.success.main,
+                    backgroundImage: `linear-gradient(${alpha(theme.palette.success.main, 0.42)}, ${alpha(theme.palette.success.main, 0.26)})`,
+                  },
+                }),
+              })}>
+                <ButtonBase onClick={() => setOpenId(e.id)} title={got ? `${e.name} (unlocked)` : e.name}
                   sx={{ width: '100%', height: '100%', p: 1.25, display: 'flex', flexDirection: 'column', gap: 0.75, alignItems: 'center', justifyContent: 'flex-start' }}>
-                  <Box sx={{ opacity: got ? 0.55 : 1 }}><EntryIcon type={type} entry={e} size={56} /></Box>
+                  <EntryIcon type={type} entry={e} size={56} />
                   <Typography variant="body2" sx={{
                     textAlign: 'center', lineHeight: 1.25, fontSize: 12.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
                   }}>
                     {e.name}
                   </Typography>
+                  {got && (
+                    <Typography variant="caption" sx={{ mt: 'auto', fontWeight: 700, color: 'success.light' }}>Unlocked</Typography>
+                  )}
                   {!got && price < Infinity && (
                     <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums', mt: 'auto' }}>{coins(price)}</Typography>
                   )}

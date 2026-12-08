@@ -242,7 +242,7 @@ export default function App() {
       })}>
         <Container maxWidth="xl">
           <Typography variant="caption" color="text.secondary" component="p">
-            Account data from the API can lag a few minutes behind the game. Ticks marked API come from your account;
+            Ticks marked API come from your account;
             manual ticks are saved in this browser, and to your account when sync is on. Data from the{' '}
             <Link href="https://wiki.guildwars2.com/wiki/API:Main" target="_blank" rel="noopener">Guild Wars 2 API</Link> and wiki.
           </Typography>
