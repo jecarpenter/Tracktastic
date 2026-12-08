@@ -73,4 +73,3 @@ onto React.
 - `worker/`: the Cloudflare Worker that stores synced goals and ticks per GW2 account
 - `src/ui/`: React: `main.tsx` wires everything up, `features/` holds the screens, `hooks/` the state
 - `scripts/build-reward-index.mjs`: regenerates `src/content/rewardIndex.json` and `itemUses.json` (`npm run rewards`)
-- `gw2-legendary-tracker.html`: the original single-file version, kept for now

@@ -19,7 +19,7 @@ const noFrameworks = [
 ];
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'worker/node_modules', 'worker/.wrangler', 'gw2-legendary-tracker.html'] },
+  { ignores: ['dist', 'node_modules', 'worker/node_modules', 'worker/.wrangler'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
