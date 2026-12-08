@@ -92,9 +92,13 @@ export function createCatalogs(api: Gw2Api, store: KeyValueStore) {
   const MAP_TYPES = new Set(['Public', 'Center', 'RedHome', 'BlueHome', 'GreenHome', 'EdgeOfTheMists']);
   interface RawMap { id: number; name: string; type: string; region_name?: string; continent_id?: number; region_id?: number; default_floor: number; floors?: number[] }
   interface MapDetail { sectors?: Record<string, { name: string }>; points_of_interest?: Record<string, { name: string }> }
+  interface FloorDetail { regions?: Record<string, { maps?: Record<string, MapDetail> }> }
 
   /** Map names plus the named areas in each, for placing objectives on maps. */
   const mapIndex = cachedLoader(store, 'mapIndex', async (onProgress?: (p: number) => void): Promise<MapIndex> => {
+    // The main Tyria floor is one large request that holds most maps' details (85 of ~115), so
+    // start it alongside the map list rather than asking for those maps one at a time
+    const tyriaFloor = api.get<FloorDetail>('/continents/1/floors/1').catch((): FloorDetail => ({ regions: {} }));
     const ids = await api.get<number[]>('/maps');
     const all = (await api.getMany<RawMap>('/maps', ids))
       .filter(m => MAP_TYPES.has(m.type) && m.name?.trim())
@@ -105,25 +109,30 @@ export function createCatalogs(api: Gw2Api, store: KeyValueStore) {
     all.sort((a, b) => a.id - b.id).forEach(m => { if (!byName.has(m.name)) byName.set(m.name, m); });
     const maps = [...byName.values()];
 
-    // The map list's floor and region don't always match where the world map files a map,
-    // so try each of its floors, then look for it anywhere on the main Tyria floor
+    // Map id → its details on the Tyria floor, filed under whichever region the world map uses
+    const onTyria = new Map<number, MapDetail>();
+    Object.values((await tyriaFloor).regions || {}).forEach(r => Object.entries(r.maps || {}).forEach(([id, d]) => onTyria.set(Number(id), d)));
+
+    // Maps on that floor come straight from it, with no request of their own. For the rest, the map
+    // list's floor and region don't always match where the world map files a map, so try each of
+    // its floors in turn. Asking for floor 1 of a map that floor doesn't hold always fails, so
+    // that try is skipped. These run 24 at a time: the API speaks HTTP/2, so the browser sends
+    // them together over one connection.
     let done = 0;
-    let tyria: Promise<{ regions?: Record<string, { maps?: Record<string, MapDetail> }> }> | null = null;
-    const findOnTyria = async (id: number) => {
-      tyria ??= api.get<{ regions?: Record<string, { maps?: Record<string, MapDetail> }> }>('/continents/1/floors/1').catch(() => ({ regions: {} }));
-      const floor = await tyria;
-      for (const region of Object.values(floor.regions || {})) if (region.maps?.[id]) return region.maps[id];
-      return null;
-    };
-    const details = await pool(maps, 8, async m => {
+    const details = await pool(maps, 24, async m => {
       try {
         if (m.continent_id == null || m.region_id == null) return null;
         const floors = [m.default_floor, ...(m.floors || []).filter(f => f !== m.default_floor)];
         for (const f of floors) {
+          if (m.continent_id === 1 && f === 1) {
+            if (onTyria.has(m.id)) return onTyria.get(m.id)!;
+            continue;
+          }
           const d = await api.get<MapDetail>(`/continents/${m.continent_id}/floors/${f}/regions/${m.region_id}/maps/${m.id}`).catch(() => null);
           if (d) return d;
         }
-        return m.continent_id === 1 ? findOnTyria(m.id) : null;
+        // Last resort: the world map may file it on floor 1 even when its own floors don't list it
+        return m.continent_id === 1 ? onTyria.get(m.id) || null : null;
       } finally {
         onProgress?.(++done / maps.length);
       }
