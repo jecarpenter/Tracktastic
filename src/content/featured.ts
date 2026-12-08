@@ -3,6 +3,7 @@ import { LEGENDARY_GOALS } from './legendaries';
 import { MASTERY_GOALS } from './masteries';
 import { WARDROBE_GOALS } from './wardrobe';
 import { ASCENDED_GOALS, EXPLORATION_GOALS, FISHING_GOALS } from './extras';
+import { withTimeGates } from './timeGates';
 
 // Featured goals: hand-made goals with crafting steps and materials on top of their achievements.
 // Recipes come from the Aurora and Vision pages on wiki.guildwars2.com.
@@ -22,7 +23,7 @@ const TRINKET_BASE_MATERIALS: Material[] = [
   ['Spirit Shard', 'currency', 23, 200],
 ];
 
-export const FEATURED_GOALS: Goal[] = [
+const HAND_MADE: Goal[] = [
   {
     id: 'aurora',
     kind: 'Legendary trinkets',
@@ -213,7 +214,7 @@ export const FEATURED_GOALS: Goal[] = [
     name: 'Skyscale (Season 4)',
     subtitle: 'Mount · Living World Season 4 route',
     mountType: 'skyscale',
-    note: 'The longer route, but the one Vision needs: it unlocks the Rift Repair mastery. Each new collection unlocks 2 hours after the last, and Skyscale Care takes at least 3 days, so expect 3+ days end to end.',
+    note: 'The longer route, but the one Vision needs: it unlocks the Rift Repair mastery.',
     sections: [
       { title: 'Getting started', achievements: [4714, 4707, 4719, 4667, 4666, 4712] },
       { title: 'Egg infusions', achievements: [4704, 4694, 4678, 4680, 4746, 4730, 4684, 4711, 4695, 4724, 4736, 4665] },
@@ -280,6 +281,9 @@ export const FEATURED_GOALS: Goal[] = [
   ...EXPLORATION_GOALS,
   ...FISHING_GOALS,
 ];
+
+/** Every ready-made goal, with the waits the wiki lists attached. */
+export const FEATURED_GOALS: Goal[] = HAND_MADE.map(withTimeGates);
 
 /** Featured goals by id. */
 export const FEATURED_BY_ID: ReadonlyMap<string, Goal> = new Map(FEATURED_GOALS.map(g => [g.id, g]));

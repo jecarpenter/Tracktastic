@@ -5,7 +5,11 @@ import {
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import type { Goal, Item, ProgressContext } from '@/domain/model';
+import ClockIcon from '@mui/icons-material/ScheduleOutlined';
+import type { AccountSnapshot, Goal, Item, ProgressContext } from '@/domain/model';
+import { dailyCraftDays, dailyCrafts, madeToday, type DailyCraft } from '@/domain/dailyCrafts';
+import { howLong } from '@/domain/resets';
+import { DAILY_CRAFTS } from '@/content/timeGates';
 import type { PriceMode } from '@/domain/cost';
 import { COIN } from '@/domain/cost';
 import { coins } from '@/domain/inventory';
@@ -47,6 +51,7 @@ export default function RecipePlanner({ goals, ctx }: { goals: Goal[]; ctx: Prog
     ? planItems(book, roots.map(id => [id, 1]), { prices, mode, owned: useOwned ? owned : null, overrides })
     : null), [book, prices, roots, mode, useOwned, owned, overrides]);
   const list = useMemo(() => (book && plans ? shoppingList(book, plans) : null), [book, plans]);
+  const daily = useMemo(() => (list ? dailyCrafts(list, DAILY_CRAFTS, ctx.account) : []), [list, ctx.account]);
 
   if (bookError || priceError) return <Alert severity="warning" sx={{ mt: 2 }}>Couldn't load the recipe: {bookError || priceError}</Alert>;
   if (book && !roots.length) return <Typography color="text.secondary" sx={{ mt: 2 }}>There's no recipe on file for this yet.</Typography>;
@@ -77,6 +82,8 @@ export default function RecipePlanner({ goals, ctx }: { goals: Goal[]; ctx: Prog
         {changed && <> <Link component="button" variant="body2" onClick={() => setOverrides({})}>Undo my changes</Link></>}
       </Typography>
 
+      {daily.length > 0 && <DailyCraftsBox daily={daily} names={names} />}
+
       <Stack direction="row" sx={{ flexWrap: 'wrap', alignItems: 'center', gap: 1, mb: 1.5 }}>
         <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, v) => v && setView(v)} aria-label="View">
           <ToggleButton value="list">Shopping list</ToggleButton>
@@ -93,8 +100,8 @@ export default function RecipePlanner({ goals, ctx }: { goals: Goal[]; ctx: Prog
       </Stack>
 
       {view === 'tree'
-        ? <RecipeTree plans={plans} book={book} items={items} names={names} onPick={pick} />
-          : <Shopping list={list} items={items} names={names} wallet={ctx.account?.wallet ?? null} />}
+        ? <RecipeTree plans={plans} book={book} items={items} names={names} onPick={pick} account={ctx.account} />
+          : <Shopping list={list} items={items} names={names} wallet={ctx.account?.wallet ?? null} account={ctx.account} />}
     </Box>
   );
 }
@@ -106,6 +113,45 @@ const earnLabel = (id: number, names: Names) => {
   const from = names.earned(id);
   return from?.length ? `Achievement reward: ${from.join(' or ')}` : 'Get it in game';
 };
+
+/** Once-a-day materials in the plan: how many of each, whether today's is made, and the fewest days they take. */
+function DailyCraftsBox({ daily, names }: { daily: DailyCraft[]; names: Names }) {
+  const days = dailyCraftDays(daily);
+  return (
+    <Alert severity="info" icon={<ClockIcon />} sx={{ mb: 1.5 }}>
+      <Typography variant="body2" sx={{ fontWeight: 700 }}>
+        Daily crafts: at least {howLong(days)}
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>
+        Each account can make these once a day (reset at 00:00 UTC), so they set the pace unless you buy them instead.
+      </Typography>
+      <Stack component="ul" sx={{ m: 0, pl: 2.5, gap: 0.25 }}>
+        {daily.map(c => (
+          <Typography component="li" variant="body2" key={c.id}>
+            {names.item(c.id)}: {fmt(c.left)} more, one a day
+            {c.madeToday != null && <Box component="span" sx={{ ml: 1, fontWeight: 700, color: c.madeToday ? 'success.main' : 'warning.main' }}>
+              {c.madeToday ? '· made today' : '· ready to craft today'}
+            </Box>}
+          </Typography>
+        ))}
+      </Stack>
+    </Alert>
+  );
+}
+
+/** A clock on a once-a-day material, saying whether today's is made when the account tells us. */
+function DailyTag({ id, account }: { id: number; account: AccountSnapshot | null }) {
+  const code = DAILY_CRAFTS[id];
+  if (!code) return null;
+  const made = madeToday(account, code);
+  const title = made == null ? 'Time-gated: each account can make one a day'
+    : made ? 'Time-gated: today\'s is made; the next one after the daily reset' : 'Time-gated: you can make today\'s one now';
+  return (
+    <Tooltip title={title}>
+      <ClockIcon aria-label={title} sx={{ fontSize: 16, flex: 'none', color: made ? 'success.main' : made === false ? 'warning.main' : 'text.secondary' }} />
+    </Tooltip>
+  );
+}
 
 function ItemName({ id, kind = 'i', items, names, bold }: { id: number; kind?: 'i' | 'c'; items: Record<number, Item> | null; names: Names; bold?: boolean }) {
   if (kind === 'c') return <span>{names.currency(id)}</span>;
@@ -188,8 +234,8 @@ function choiceLabel(book: RecipeBook, id: number, c: Choice, names: Names) {
     : howLabel(book.recipes[id][c], names, book.recipes[id].filter(o => o[0] === 'forge').length > 1);
 }
 
-function Shopping({ list, items, names, wallet }: {
-  list: ReturnType<typeof shoppingList>; items: Record<number, Item> | null; names: Names; wallet: Record<number, number> | null;
+function Shopping({ list, items, names, wallet, account }: {
+  list: ReturnType<typeof shoppingList>; items: Record<number, Item> | null; names: Names; wallet: Record<number, number> | null; account: AccountSnapshot | null;
 }) {
   const held = new Map(list.used.map(l => [l.id, l.qty]));
   const section = (title: string, hint: string, rows: ReactNode[]) => rows.length > 0 && (
@@ -229,7 +275,7 @@ function Shopping({ list, items, names, wallet }: {
           {section('Earn in game', 'achievement rewards, drops and account-bound pieces with no recipe on file', list.earn.map(l => (
             <TableRow key={l.id} hover>
               <TableCell>
-                <ItemName id={l.id} items={items} names={names} />
+                <Stack direction="row" sx={{ alignItems: 'center', gap: 0.75 }}><ItemName id={l.id} items={items} names={names} /><DailyTag id={l.id} account={account} /></Stack>
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4 }}>{earnLabel(l.id, names)}</Typography>
               </TableCell>
               <TableCell align="right"><ToGet qty={l.qty} have={held.get(l.id)} /></TableCell>
@@ -239,7 +285,7 @@ function Shopping({ list, items, names, wallet }: {
           {section('Make', 'deepest steps first', list.crafts.map(c => (
             <TableRow key={`${c.id}:${howLabel(c.option, names)}`} hover>
               <TableCell>
-                <ItemName id={c.id} items={items} names={names} />
+                <Stack direction="row" sx={{ alignItems: 'center', gap: 0.75 }}><ItemName id={c.id} items={items} names={names} /><DailyTag id={c.id} account={account} /></Stack>
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4 }}>{howLabel(c.option, names)}</Typography>
               </TableCell>
               <TableCell align="right"><ToGet qty={+(c.runs * c.option[1]).toFixed(2)} have={held.get(c.id)} /></TableCell>
@@ -259,8 +305,8 @@ function Shopping({ list, items, names, wallet }: {
   );
 }
 
-function RecipeTree({ plans, book, items, names, onPick }: {
-  plans: PlanNode[]; book: RecipeBook; items: Record<number, Item> | null; names: Names; onPick: (id: number, c: Choice) => void;
+function RecipeTree({ plans, book, items, names, onPick, account }: {
+  plans: PlanNode[]; book: RecipeBook; items: Record<number, Item> | null; names: Names; onPick: (id: number, c: Choice) => void; account: AccountSnapshot | null;
 }) {
   // Paths of the open steps; each item itself starts open
   const [open, setOpen] = useState<Set<string>>(() => new Set(plans.map((_, i) => String(i))));
@@ -281,6 +327,7 @@ function RecipeTree({ plans, book, items, names, onPick }: {
               ? <IconButton size="small" onClick={() => toggle(path)} aria-label={isOpen ? 'Collapse' : 'Expand'}>{isOpen ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}</IconButton>
               : <Box sx={{ width: 30, flex: 'none' }} />}
             {n.kind === 'c' && n.id === COIN ? <span>Coin</span> : <ItemName id={n.id} kind={n.kind} items={items} names={names} bold={n.children.length > 0} />}
+            {n.kind === 'i' && left > 0 && <DailyTag id={n.id} account={account} />}
           </Stack>
         </TableCell>
         <TableCell>

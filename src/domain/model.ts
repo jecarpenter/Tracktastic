@@ -112,6 +112,8 @@ export interface AccountSnapshot {
   /** Mastery id → number of levels trained. */
   masteries: Record<number, number> | null;
   masteryPoints: Record<string, MasteryPoints> | null;
+  /** Time-gated crafts made since the daily reset before `syncedAt`, by /v2/dailycrafting id. */
+  dailyCrafted?: Set<string> | null;
 }
 
 // ----- goals -----
@@ -173,10 +175,19 @@ export interface Goal {
   only?: Record<number, number[]>;
   build?: BuildSpec | null;
   paused?: boolean;
+  /** Waits the API can't see (collection timers, weekly limits), written from the wiki. */
+  timeGates?: TimeGate[];
   /** When the player marked the goal complete (ISO date). Completed goals leave tracking for the Completed page. */
   completedAt?: string;
   /** Achievements whose definitions are needed to explain this goal, without being part of it. */
   lookupIds?: number[];
+}
+
+/** Something in a goal that only moves forward with time: a reset, a weekly limit, a timer. */
+export interface TimeGate {
+  text: string;
+  /** The least time it adds, in days (a fraction for hours), when the wiki gives one. */
+  days?: number;
 }
 
 /** How a goal is stored: featured ones by id, the player's own in full. */

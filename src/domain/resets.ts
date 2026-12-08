@@ -20,6 +20,15 @@ export function countdown(ms: number): string {
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
 }
 
+/** A least-time estimate in words: "8 hours", "3 days and 8 hours", "16 days", "about 7 weeks". */
+export function howLong(days: number): string {
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  if (days < 1) return plural(Math.max(1, Math.round(days * 24)), 'hour');
+  if (days >= 28) return `about ${plural(Math.round(days / 7), 'week')}`;
+  const whole = Math.floor(days), hours = Math.round((days - whole) * 24);
+  return hours ? `${plural(whole, 'day')} and ${plural(hours, 'hour')}` : plural(whole, 'day');
+}
+
 const SMALL = new Set(['of', 'the', 'and', 'in']);
 /** "tequatl_the_sunless" → "Tequatl the Sunless", "inquest_golem_mark_ii" → "Inquest Golem Mark II". */
 export function humanize(id: string): string {

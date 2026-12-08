@@ -7,7 +7,9 @@ import DeleteIcon from '@mui/icons-material/DeleteOutlined';
 import PauseIcon from '@mui/icons-material/PauseCircleOutlined';
 import ReplayIcon from '@mui/icons-material/Replay';
 import TrophyIcon from '@mui/icons-material/EmojiEventsOutlined';
-import type { BitNames, Goal, ProgressContext } from '@/domain/model';
+import ClockIcon from '@mui/icons-material/ScheduleOutlined';
+import type { BitNames, Goal, ProgressContext, TimeGate } from '@/domain/model';
+import { howLong } from '@/domain/resets';
 import { bitState, goalOwned, goalSummary } from '@/domain/progress';
 import { useServices } from '../../services';
 import { useLoad } from '../../hooks/useLoad';
@@ -119,6 +121,7 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
         </Alert>
       )}
       {goal.note && <Alert severity="info" icon={false} sx={{ mt: 2 }}>{goal.note}</Alert>}
+      {!!goal.timeGates?.length && !goal.completedAt && s.pct < 100 && <TimeGates gates={goal.timeGates} />}
 
       {views.length > 1 && (
         <Tabs value={current} onChange={(_, v: View) => setView(v)} variant="scrollable" sx={{ mt: embedded ? 0 : 2, borderBottom: 1, borderColor: 'divider' }}>
@@ -157,6 +160,22 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
       {current === 'recipe' && <RecipePlanner goals={[goal]} ctx={ctx} />}
       {current === 'materials' && <Box sx={{ mt: 2 }}><MaterialsTable goals={[goal]} ctx={ctx} /></Box>}
     </Box>
+  );
+}
+
+/** Waits the API can't see, from the wiki, with the least time they add up to. */
+function TimeGates({ gates }: { gates: TimeGate[] }) {
+  // Waits mostly run side by side, so the longest one is the least time overall
+  const least = Math.max(0, ...gates.map(g => g.days || 0));
+  return (
+    <Alert severity="warning" icon={<ClockIcon />} sx={{ mt: 2 }}>
+      <Typography variant="body2" sx={{ fontWeight: 700 }}>
+        Time gates{least > 0 && `: at least ${howLong(least)}`}
+      </Typography>
+      <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+        {gates.map(g => <Typography component="li" variant="body2" key={g.text}>{g.text}</Typography>)}
+      </Box>
+    </Alert>
   );
 }
 

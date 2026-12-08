@@ -89,7 +89,7 @@ export async function syncAccount(api: Gw2Api, key: string, achievementIds: numb
   const optional = <T,>(path: string) => get<T>(path).catch(() => null);
   const when = <T,>(cond: boolean, load: () => Promise<T>) => (cond ? load() : Promise.resolve(null));
 
-  const [progress, wallet, materials, bank, shared, chars, info, armory, mounts, recipes, masteries, masteryPoints, wardrobe] = await Promise.all([
+  const [progress, wallet, materials, bank, shared, chars, info, armory, mounts, recipes, masteries, masteryPoints, wardrobe, dailyCrafted] = await Promise.all([
     when(perms.has('progression') && achievementIds.length > 0, () => api.getManyWithKey<AchievementProgress>('/account/achievements', achievementIds, key)),
     when(perms.has('wallet'), () => get<{ id: number; value: number }[]>('/account/wallet')),
     when(canInv, () => get<RawSlot[]>('/account/materials')),
@@ -109,6 +109,8 @@ export async function syncAccount(api: Gw2Api, key: string, achievementIds: numb
       get<(number | { id: number })[]>(w.accountPath)
         .then(l => [w.type, new Set(l.map(x => (typeof x === 'object' ? x.id : x)))] as const)
         .catch(() => [w.type, null] as const)))) as Partial<Record<WardrobeType, Set<number> | null>>),
+    // Time-gated crafts already made since the daily reset
+    when(perms.has('progression'), () => optional<string[]>('/account/dailycrafting')),
   ]);
 
   // Elite spec training id → names of the characters that have it fully trained
@@ -161,5 +163,6 @@ export async function syncAccount(api: Gw2Api, key: string, achievementIds: numb
     masteries: masteries && Object.fromEntries(masteries.map(m => [m.id, (m.level ?? -1) + 1])),
     // Region → { earned, spent }
     masteryPoints: masteryPoints?.totals ? Object.fromEntries(masteryPoints.totals.map(t => [t.region, t])) : null,
+    dailyCrafted: dailyCrafted && new Set(dailyCrafted),
   };
 }

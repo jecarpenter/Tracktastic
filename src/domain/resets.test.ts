@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checklist, countdown, humanize, nextDailyReset, nextWeeklyReset } from './resets';
+import { checklist, countdown, howLong, humanize, nextDailyReset, nextWeeklyReset } from './resets';
 
 describe('resets', () => {
   it('resets daily content at the next 00:00 UTC', () => {
@@ -37,5 +37,15 @@ describe('checklists', () => {
       { id: 'a', name: 'A', done: false },
       { id: 'b', name: 'B', done: true },
     ]);
+  });
+});
+
+describe('howLong', () => {
+  it('words a least-time estimate', () => {
+    expect(howLong(8 / 24)).toBe('8 hours');
+    expect(howLong(3 + 8 / 24)).toBe('3 days and 8 hours');
+    expect(howLong(1)).toBe('1 day');
+    expect(howLong(16)).toBe('16 days');
+    expect(howLong(49)).toBe('about 7 weeks');
   });
 });
