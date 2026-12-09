@@ -20,6 +20,7 @@ import { wikiUrl } from '@/domain/text';
 import { useServices } from '../../services';
 import { useLoad } from '../../hooks/useLoad';
 import { useStoredState } from '../../hooks/useStoredState';
+import type { FocusRequest } from '../../shared/focusHighlight';
 
 const fmt = (n: number) => n.toLocaleString();
 const sectionSx = { bgcolor: 'action.hover', fontWeight: 700, color: 'text.secondary', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5 } as const;
@@ -29,15 +30,18 @@ export function goalRecipeItem(goal: Goal): number | undefined {
   return goal.itemId ?? goal.itemIds?.[0];
 }
 
-/** How to make what the goals make: one goal's item, or every tracked goal's together (All materials). */
-export default function RecipePlanner({ goals, ctx }: { goals: Goal[]; ctx: ProgressContext }) {
+/**
+ * The shopping list for some goals, with the player's price and route choices: shared by the recipe
+ * view and the goal's plan. Everything is null until the recipe data and prices have loaded.
+ */
+export function useShoppingPlan(goals: Goal[], ctx: ProgressContext) {
   const { loadRecipeBook, loadPrices, loadItems, achievementSources } = useServices();
   const [mode, setMode] = useStoredState<PriceMode>('priceMode', 'instant');
-  const [view, setView] = useStoredState<'list' | 'tree'>('recipeView', 'list');
   const [useOwned, setUseOwned] = useStoredState('recipeUseOwned', true);
   const [overrides, setOverrides] = useStoredState<Record<number, Choice>>('recipeChoices', {});
 
-  const { data: book, error: bookError } = useLoad(() => loadRecipeBook(), []);
+  // Nothing to plan (say a mount): skip the recipe data download
+  const { data: book, error: bookError } = useLoad(goals.length ? () => loadRecipeBook() : null, [goals.length > 0]);
   // Goals whose item the recipe data can make, in the order given
   const roots = useMemo(() => (book ? [...new Set(goals.map(goalRecipeItem))].filter((id): id is number => !!id && !!book.recipes[id]) : []), [book, goals]);
   const ids = useMemo(() => (book ? [...new Set(roots.flatMap(id => recipeIds(book, id)))] : null), [book, roots]);
@@ -52,6 +56,26 @@ export default function RecipePlanner({ goals, ctx }: { goals: Goal[]; ctx: Prog
     : null), [book, prices, roots, mode, useOwned, owned, overrides]);
   const list = useMemo(() => (book && plans ? shoppingList(book, plans) : null), [book, plans]);
   const daily = useMemo(() => (list ? dailyCrafts(list, DAILY_CRAFTS, ctx.account) : []), [list, ctx.account]);
+  return {
+    book, bookError, priceError, roots, items, earned, owned, plans, list, daily,
+    mode, setMode, useOwned, setUseOwned, overrides, setOverrides,
+  };
+}
+
+/** How to make what the goals make, as a shopping list or a recipe tree. */
+/** `focusItem` (keyed `i:<item id>`) opens the recipe tree at that item, for the page to point it out. */
+export default function RecipePlanner({ goals, ctx, focusItem }: { goals: Goal[]; ctx: ProgressContext; focusItem?: FocusRequest }) {
+  const {
+    book, bookError, priceError, roots, items, earned, owned, plans, list, daily,
+    mode, setMode, useOwned, setUseOwned, overrides, setOverrides,
+  } = useShoppingPlan(goals, ctx);
+  const [view, setView] = useStoredState<'list' | 'tree'>('recipeView', 'list');
+  // Pointing at an item shows the tree, where its recipe is
+  const [seenFocus, setSeenFocus] = useState<FocusRequest>();
+  if (focusItem !== seenFocus) {
+    setSeenFocus(focusItem);
+    if (focusItem) setView('tree');
+  }
 
   if (bookError || priceError) return <Alert severity="warning" sx={{ mt: 2 }}>Couldn't load the recipe: {bookError || priceError}</Alert>;
   if (book && !roots.length) return <Typography color="text.secondary" sx={{ mt: 2 }}>There's no recipe on file for this yet.</Typography>;
@@ -100,7 +124,7 @@ export default function RecipePlanner({ goals, ctx }: { goals: Goal[]; ctx: Prog
       </Stack>
 
       {view === 'tree'
-        ? <RecipeTree plans={plans} book={book} items={items} names={names} onPick={pick} account={ctx.account} />
+        ? <RecipeTree plans={plans} book={book} items={items} names={names} onPick={pick} account={ctx.account} focusItem={focusItem} />
           : <Shopping list={list} items={items} names={names} wallet={ctx.account?.wallet ?? null} account={ctx.account} />}
     </Box>
   );
@@ -305,11 +329,21 @@ function Shopping({ list, items, names, wallet, account }: {
   );
 }
 
-function RecipeTree({ plans, book, items, names, onPick, account }: {
+function RecipeTree({ plans, book, items, names, onPick, account, focusItem }: {
   plans: PlanNode[]; book: RecipeBook; items: Record<number, Item> | null; names: Names; onPick: (id: number, c: Choice) => void; account: AccountSnapshot | null;
+  focusItem?: FocusRequest;
 }) {
   // Paths of the open steps; each item itself starts open
   const [open, setOpen] = useState<Set<string>>(() => new Set(plans.map((_, i) => String(i))));
+  // The row being pointed out: the item's shallowest place in the tree, with the steps above it opened
+  const [seenFocus, setSeenFocus] = useState<FocusRequest>();
+  const [focusPath, setFocusPath] = useState<string>();
+  if (focusItem !== seenFocus) {
+    setSeenFocus(focusItem);
+    const path = focusItem && pathTo(plans, +focusItem.key.slice(2));
+    setFocusPath(path || undefined);
+    if (path) setOpen(s => { const n = new Set(s); path.split('.').forEach((_, i, a) => i < a.length - 1 && n.add(a.slice(0, i + 1).join('.'))); return n; });
+  }
   const toggle = (path: string) => setOpen(s => { const n = new Set(s); if (n.has(path)) n.delete(path); else n.add(path); return n; });
 
   const rows: ReactNode[] = [];
@@ -317,7 +351,7 @@ function RecipeTree({ plans, book, items, names, onPick, account }: {
     const isOpen = open.has(path);
     const left = n.need - n.have;
     rows.push(
-      <TableRow key={path} hover sx={n.kind === 'i' && n.have > 0 && !left ? doneRowSx : n.children.length ? recipeRowSx : undefined}>
+      <TableRow key={path} hover data-focus={path === focusPath ? focusItem?.key : undefined} sx={n.kind === 'i' && n.have > 0 && !left ? doneRowSx : n.children.length ? recipeRowSx : undefined}>
         <TableCell>
           <StillToGet need={n.need} have={n.kind === 'i' ? n.have : 0} label={n.kind === 'c' && n.id === COIN ? coins(n.need) : undefined} />
         </TableCell>
@@ -368,6 +402,17 @@ function RecipeTree({ plans, book, items, names, onPick, account }: {
       </Table>
     </TableContainer>
   );
+}
+
+/** The path to the shallowest step for an item, or null when the tree doesn't have it. */
+function pathTo(plans: PlanNode[], id: number): string | null {
+  let level = plans.map((n, i) => [n, String(i)] as const);
+  while (level.length) {
+    const hit = level.find(([n]) => n.kind === 'i' && n.id === id);
+    if (hit) return hit[1];
+    level = level.flatMap(([n, p]) => n.children.map((c, i) => [c, `${p}.${i}`] as const));
+  }
+  return null;
 }
 
 function allPaths(plans: PlanNode[]): Set<string> {

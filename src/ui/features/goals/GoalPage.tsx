@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Alert, Box, Button, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Skeleton, Stack, Tab, Tabs, Typography,
 } from '@mui/material';
@@ -11,6 +11,10 @@ import ClockIcon from '@mui/icons-material/ScheduleOutlined';
 import type { BitNames, Goal, ProgressContext, TimeGate } from '@/domain/model';
 import { howLong } from '@/domain/resets';
 import { bitState, goalOwned, goalSummary } from '@/domain/progress';
+import { goalPlan, stepTarget, type PlanItem, type StepTarget } from '@/domain/plan';
+import type { Step } from '@/domain/model';
+import { recipeIds } from '@/domain/recipes';
+import { focusSx, useFocusHighlight, type FocusRequest } from '../../shared/focusHighlight';
 import { useServices } from '../../services';
 import { useLoad } from '../../hooks/useLoad';
 import { Burst, Confetti, useCelebrate } from '../../shared/celebrate';
@@ -21,12 +25,13 @@ import AchievementCard from './AchievementCard';
 import BuildPanel from './BuildPanel';
 import CompleteButton from './CompleteButton';
 import CraftingSteps from './CraftingSteps';
+import GoalPlanView from './GoalPlanView';
 import MasteryList from './MasteryList';
 import MaterialsTable from './MaterialsTable';
 import RecipePlanner, { goalRecipeItem } from './RecipePlanner';
 import UnlockList from './UnlockList';
 
-type View = 'wardrobe' | 'build' | 'achievements' | 'unlocks' | 'crafting' | 'materials' | 'recipe';
+type View = 'plan' | 'wardrobe' | 'build' | 'achievements' | 'unlocks' | 'crafting' | 'materials' | 'recipe';
 
 interface Props {
   goal: Goal;
@@ -44,7 +49,7 @@ interface Props {
 }
 
 export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove, onPause, onComplete, onReopen, embedded }: Props) {
-  const [view, setView] = useState<View>(goal.build ? 'build' : 'achievements');
+  const [view, setView] = useState<View>(goal.build ? 'build' : 'plan');
   const [menuEl, setMenuEl] = useState<HTMLElement | null>(null);
   const s = goalSummary(ctx, goal);
   // The recipe data is a separate download, fetched only for goals that make an item
@@ -54,19 +59,47 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
   const hasRecipe = !!(recipeItem && book?.recipes[recipeItem]);
   // Keyed by goal so switching goals never reads as finishing one
   const finished = useCelebrate(s.pct >= 100, goal.id);
+  // The plan only earns a tab when there's an order to follow
+  const plan = goalPlan(ctx, goal);
+  const showPlan = !!plan && (plan.total >= 2 || plan.phases.some(p => p.id === 'early'));
   const views = ([
+    showPlan && ['plan', 'Plan'],
     goal.wardrobe && ['wardrobe', 'Collection'],
     goal.build && ['build', 'Build'],
     s.total > 0 && ['achievements', goal.only && !goal.build ? `Relics (${relicCount(ctx, goal)})` : `Achievements (${s.done}/${s.total})`],
     s.unlocksTotal > 0 && ['unlocks', `${goal.kind === 'Masteries' ? 'Masteries' : 'Unlocks'} (${s.unlocksDone}/${s.unlocksTotal})`],
-    goal.steps && ['crafting', `${goal.materials ? 'Crafting' : 'Steps'} (${s.steps}/${s.stepMax})`],
+    goal.steps && ['crafting', `${goal.materials ? 'Components' : 'Steps'} (${s.steps}/${s.stepMax})`],
     // The shopping list follows the recipe choices, so it replaces the hand-made materials list when there is one
     hasRecipe ? ['recipe', 'Recipe & shopping list'] : goal.materials && ['materials', 'Materials'],
   ] as const).filter((v): v is [View, string] => !!v);
   const current = views.some(([v]) => v === view) ? view : views[0]?.[0];
+  // A component links to the achievement that rewards it, or to its place in the recipe tree
+  const root = useRef<HTMLDivElement>(null);
+  const [focus, setFocus] = useState<FocusRequest | null>(null);
+  useFocusHighlight(root, focus);
+  // Most steps name their item rather than give its id: look the name up among the items this recipe uses
+  const recipeNames = useMemo(() => new Map(hasRecipe && book && recipeItem
+    ? recipeIds(book, recipeItem).filter(id => book.items[id]).map(id => [book.items[id], id] as const) : []), [hasRecipe, book, recipeItem]);
+  const targetOf = (step: Step): StepTarget | null => {
+    const t = stepTarget(ctx, goal, step);
+    if (t?.kind === 'achievement') return t;
+    if (!hasRecipe || !recipeItem) return null;
+    const id = t?.id ?? recipeNames.get(step[1]) ?? (/^Forge /.test(step[1]) ? recipeItem : undefined);
+    return id ? { kind: 'item', id } : null;
+  };
+  const goTo = (t: StepTarget) => {
+    setView(t.kind === 'achievement' ? 'achievements' : 'recipe');
+    setFocus({ key: `${t.kind === 'achievement' ? 'a' : 'i'}:${t.id}`, n: Date.now() });
+  };
+  // A plan step opens its tab at the step itself: plan keys match the rows' data-focus marks
+  const showItem = (item: PlanItem) => {
+    if (!item.view) return;
+    setView(item.view === 'recipe' && !hasRecipe ? 'materials' : item.view);
+    setFocus(item.view === 'recipe' ? null : { key: item.key, n: Date.now() });
+  };
 
   return (
-    <Box>
+    <Box ref={root} sx={focusSx}>
       {!embedded && (<>
       <Stack direction="row" sx={{ alignItems: 'flex-start', gap: 1 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -124,7 +157,7 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
       {!!goal.timeGates?.length && !goal.completedAt && s.pct < 100 && <TimeGates gates={goal.timeGates} />}
 
       {views.length > 1 && (
-        <Tabs value={current} onChange={(_, v: View) => setView(v)} variant="scrollable" sx={{ mt: embedded ? 0 : 2, borderBottom: 1, borderColor: 'divider' }}>
+        <Tabs value={current} onChange={(_, v: View) => { setView(v); setFocus(null); }} variant="scrollable" sx={{ mt: embedded ? 0 : 2, borderBottom: 1, borderColor: 'divider' }}>
           {views.map(([v, label]) => <Tab key={v} value={v} label={label} />)}
         </Tabs>
       )}
@@ -151,13 +184,14 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
         </Box>
       ))}
 
+      {current === 'plan' && <GoalPlanView goal={goal} ctx={ctx} onShow={showItem} />}
       {current === 'wardrobe' && <WardrobeList goal={goal} ctx={ctx} setManualValue={setManualValue} />}
       {current === 'build' && <BuildPanel goal={goal} ctx={ctx} bitNames={bitNames} />}
       {current === 'unlocks' && (goal.kind === 'Masteries'
         ? <MasteryList goal={goal} ctx={ctx} setManualValue={setManualValue} />
         : <UnlockList goal={goal} ctx={ctx} setManualValue={setManualValue} />)}
-      {current === 'crafting' && <CraftingSteps goal={goal} ctx={ctx} setManualValue={setManualValue} />}
-      {current === 'recipe' && <RecipePlanner goals={[goal]} ctx={ctx} />}
+      {current === 'crafting' && <CraftingSteps goal={goal} ctx={ctx} setManualValue={setManualValue} targetOf={targetOf} onGo={goTo} />}
+      {current === 'recipe' && <RecipePlanner goals={[goal]} ctx={ctx} focusItem={focus?.key.startsWith('i:') ? focus : undefined} />}
       {current === 'materials' && <Box sx={{ mt: 2 }}><MaterialsTable goals={[goal]} ctx={ctx} /></Box>}
     </Box>
   );

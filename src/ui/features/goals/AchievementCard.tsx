@@ -33,7 +33,7 @@ export default function AchievementCard({ id, ctx, bitNames, setManualValue, onl
   const locked = ctx.account?.progress && !ctx.account.progress[id] && def.prerequisites?.length;
 
   return (
-    <Box sx={{ position: 'relative', mb: 1, borderRadius: 1 }}>
+    <Box data-focus={`a:${id}`} sx={{ position: 'relative', mb: 1, borderRadius: 1 }}>
     {celebrated > 0 && <Shine key={celebrated} />}
     <Accordion disableGutters sx={{ '&:before': { display: 'none' } }} slotProps={{ transition: { unmountOnExit: true } }}>
       <AccordionSummary expandIcon={<ExpandMoreIcon />}>

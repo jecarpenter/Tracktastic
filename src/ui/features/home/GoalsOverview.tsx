@@ -12,6 +12,7 @@ import BackpackIcon from '@mui/icons-material/BackpackOutlined';
 import type { BitNames, Goal, ProgressContext } from '@/domain/model';
 import { goalCategory, groupGoals, isActive } from '@/domain/goals';
 import { goalOwned, goalSummary } from '@/domain/progress';
+import { goalPlan } from '@/domain/plan';
 import { FEATURED_GOALS } from '@/application/goals';
 import { useStoredState } from '../../hooks/useStoredState';
 import { OwnedChip, Progress } from '../../shared/common';
@@ -206,6 +207,8 @@ interface RowProps {
 function GoalRow({ goal: g, first, tracked, expanded, ctx, bitNames, setManualValue, onExpand, onOpen, onTrack }: RowProps) {
   const s = tracked ? goalSummary(ctx, g) : null;
   const open = tracked && expanded;
+  // Where to pick the goal up, from its plan
+  const next = s && s.pct < 100 ? goalPlan(ctx, g)?.next : undefined;
   return (
     <Box sx={{ ...(!first && { borderTop: 1, borderColor: 'divider' }) }}>
       <Stack direction="row" sx={{ alignItems: 'center', gap: 1, pl: 1, pr: 2, py: 1 }}>
@@ -233,6 +236,11 @@ function GoalRow({ goal: g, first, tracked, expanded, ctx, bitNames, setManualVa
             )}
           </Stack>
           {s && <Box sx={{ mt: 0.75 }}><Progress value={s.pct} max={100} height={6} /></Box>}
+          {next && (
+            <Typography variant="caption" color="text.secondary" noWrap component="div" sx={{ mt: 0.5 }}>
+              Next: <Box component="span" sx={{ color: 'text.primary', fontWeight: 500 }}>{next.title}</Box>
+            </Typography>
+          )}
         </Box>
         <Switch checked={tracked} onChange={(_, on) => onTrack(on)} slotProps={{ input: { 'aria-label': `Track ${g.name}` } }} />
       </Stack>

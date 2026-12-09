@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Avatar, Box, Chip, List, ListItem, Paper, Stack, TextField, Typography } from '@mui/material';
-import type { CraftUnlock, Goal, ItemUnlock, MasteryUnlock, ProgressContext, SpecUnlock } from '@/domain/model';
+import type { CraftUnlock, Goal, ItemUnlock, MasteryUnlock, ProgressContext, SpecUnlock, Unlock } from '@/domain/model';
 import { craftState, itemState, masteryState, specState } from '@/domain/progress';
 import { strikeSx, TickBox } from '../../shared/celebrate';
 import { SourceChip, WikiButton } from '../../shared/common';
@@ -15,11 +15,13 @@ export default function UnlockList({ goal, ctx, setManualValue }: GoalViewProps)
   const items = unlocks.filter((u): u is ItemUnlock => u.kind === 'item');
   const masteries = unlocks.filter((u): u is MasteryUnlock => u.kind === 'mastery');
   const crafts = unlocks.filter((u): u is CraftUnlock => u.kind === 'craft');
+  // Marks each row for the plan's Show button, which keys unlocks by their place in the goal
+  const fk = (u: Unlock) => `u:${unlocks.indexOf(u)}`;
   return (
     <>
       {specs.length > 0 && (
         <Section title="Elite specializations">
-          {specs.map((u, i) => <SpecRow key={u.training} u={u} goal={goal} ctx={ctx} setManualValue={setManualValue} divider={i < specs.length - 1} />)}
+          {specs.map((u, i) => <SpecRow key={u.training} fk={fk(u)} u={u} goal={goal} ctx={ctx} setManualValue={setManualValue} divider={i < specs.length - 1} />)}
         </Section>
       )}
       {masteries.length > 0 && (
@@ -28,7 +30,7 @@ export default function UnlockList({ goal, ctx, setManualValue }: GoalViewProps)
             const st = masteryState(ctx, u);
             const fromApi = st.api >= u.levels;
             return (
-              <ListItem key={u.id} divider={i < masteries.length - 1} sx={{ gap: 1.5, alignItems: 'center' }}>
+              <ListItem key={u.id} data-focus={fk(u)} divider={i < masteries.length - 1} sx={{ gap: 1.5, alignItems: 'center' }}>
                 <TickBox edge="start" size="small" color="success" checked={st.done} disabled={fromApi}
                   onChange={e => setManualValue(st.tickKey, e.target.checked ? u.levels : 0)} />
                 <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -47,7 +49,7 @@ export default function UnlockList({ goal, ctx, setManualValue }: GoalViewProps)
           {crafts.map((u, i) => {
             const st = craftState(ctx, u);
             return (
-              <ListItem key={u.discipline} divider={i < crafts.length - 1} sx={{ gap: 1.5, alignItems: 'center' }}>
+              <ListItem key={u.discipline} data-focus={fk(u)} divider={i < crafts.length - 1} sx={{ gap: 1.5, alignItems: 'center' }}>
                 <TickBox edge="start" size="small" color="success" checked={st.done} disabled={st.source === 'api'}
                   onChange={e => setManualValue(st.tickKey, e.target.checked)} />
                 <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -65,7 +67,7 @@ export default function UnlockList({ goal, ctx, setManualValue }: GoalViewProps)
       )}
       {items.length > 0 && (
         <Section title={goal.itemsTitle || 'Food and utility'}>
-          {items.map((u, i) => <ItemRow key={u.id} u={u} goal={goal} ctx={ctx} setManualValue={setManualValue} divider={i < items.length - 1} />)}
+          {items.map((u, i) => <ItemRow key={u.id} fk={fk(u)} u={u} goal={goal} ctx={ctx} setManualValue={setManualValue} divider={i < items.length - 1} />)}
         </Section>
       )}
     </>
@@ -83,16 +85,16 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-interface RowProps<U> { u: U; goal: Goal; ctx: ProgressContext; setManualValue: SetManual; divider: boolean }
+interface RowProps<U> { u: U; fk: string; goal: Goal; ctx: ProgressContext; setManualValue: SetManual; divider: boolean }
 
-function SpecRow({ u, goal, ctx, setManualValue, divider }: RowProps<SpecUnlock>) {
+function SpecRow({ u, fk, goal, ctx, setManualValue, divider }: RowProps<SpecUnlock>) {
   const st = specState(ctx, goal, u);
   const detail = st.trainedOn.length
     ? `Trained on ${st.trainedOn.join(', ')}`
     : st.noApi ? 'Add the "builds" permission to your API key to check this automatically'
       : `Spend hero points on a ${u.profession} to train it`;
   return (
-    <ListItem divider={divider} sx={{ gap: 1.5, alignItems: 'center' }}>
+    <ListItem divider={divider} data-focus={fk} sx={{ gap: 1.5, alignItems: 'center' }}>
       <TickBox edge="start" size="small" color="success" checked={st.done} disabled={st.source === 'api'}
         onChange={e => st.tickKey && setManualValue(st.tickKey, e.target.checked)} />
       <Avatar src={u.icon} alt="" variant="rounded" sx={{ width: 32, height: 32, bgcolor: 'transparent' }} />
@@ -113,11 +115,11 @@ function SpecRow({ u, goal, ctx, setManualValue, divider }: RowProps<SpecUnlock>
   );
 }
 
-function ItemRow({ u, goal, ctx, setManualValue, divider }: RowProps<ItemUnlock>) {
+function ItemRow({ u, fk, goal, ctx, setManualValue, divider }: RowProps<ItemUnlock>) {
   const st = itemState(ctx, goal, u);
   const recipe = u.recipe;
   return (
-    <ListItem divider={divider} sx={{ gap: 1.5, alignItems: 'center', flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
+    <ListItem divider={divider} data-focus={fk} sx={{ gap: 1.5, alignItems: 'center', flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
       {u.icon && <Avatar src={u.icon} alt="" variant="rounded" sx={{ width: 32, height: 32, bgcolor: 'transparent' }} />}
       <Box sx={{ flex: '1 1 200px', minWidth: 0 }}>
         <Typography sx={st.done ? { color: 'text.secondary', textDecoration: 'line-through' } : null}>{u.name}</Typography>

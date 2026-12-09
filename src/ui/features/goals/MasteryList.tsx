@@ -29,14 +29,14 @@ export default function MasteryList({ goal, ctx, setManualValue }: GoalViewProps
         <Alert severity="info" sx={{ mb: 2 }}>Your API key needs the "progression" permission to read masteries. Until then, tick levels yourself.</Alert>
       )}
       {(goal.unlocks || []).filter((u): u is MasteryUnlock => u.kind === 'mastery').map(u => (
-        <MasteryCard key={u.id} u={u} goal={goal} ctx={ctx} detail={details?.[u.id]} setManualValue={setManualValue} />
+        <MasteryCard key={u.id} fk={`u:${(goal.unlocks || []).indexOf(u)}`} u={u} goal={goal} ctx={ctx} detail={details?.[u.id]} setManualValue={setManualValue} />
       ))}
     </Box>
   );
 }
 
-function MasteryCard({ u, ctx, detail, setManualValue }: {
-  u: MasteryUnlock; goal: Goal; ctx: ProgressContext; detail?: MasteryDetails[number]; setManualValue: SetManual;
+function MasteryCard({ u, fk, ctx, detail, setManualValue }: {
+  u: MasteryUnlock; fk: string; goal: Goal; ctx: ProgressContext; detail?: MasteryDetails[number]; setManualValue: SetManual;
 }) {
   const st = masteryState(ctx, u);
   const celebrated = useCelebrate(st.done, u.id);
@@ -46,7 +46,7 @@ function MasteryCard({ u, ctx, detail, setManualValue }: {
   const setLevel = (n: number, on: boolean) => setManualValue(st.tickKey, on ? n : n - 1);
 
   return (
-    <Box sx={{ position: 'relative', mb: 1, borderRadius: 1 }}>
+    <Box data-focus={fk} sx={{ position: 'relative', mb: 1, borderRadius: 1 }}>
       {celebrated > 0 && <Shine key={celebrated} />}
       <Accordion disableGutters sx={{ '&:before': { display: 'none' } }} slotProps={{ transition: { unmountOnExit: true } }}>
         <AccordionSummary expandIcon={<ExpandMoreIcon />}>
