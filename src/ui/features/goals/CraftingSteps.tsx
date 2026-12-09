@@ -25,7 +25,7 @@ export default function CraftingSteps({ goal, ctx, setManualValue, targetOf, onG
           const src = stepState(ctx, goal, step);
           const owned = goalOwned(ctx, goal);
           const target = onGo && targetOf?.(step);
-          const hint = !target ? undefined : target.kind === 'achievement' ? 'Go to the achievement that rewards it' : 'Go to its recipe';
+          const hint = !target ? undefined : target.kind === 'achievement' ? 'Go to achievement' : 'Go to recipe';
           return (
             <ListItem key={id} data-focus={`s:${id}`} divider={i < steps.length - 1} sx={{ alignItems: 'flex-start', gap: 1 }}>
               <TickBox
