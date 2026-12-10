@@ -9,6 +9,8 @@ export interface GearIndex {
   stats: Record<string, string>;
   /** slot → rarity → stats name → the item to get. */
   pick: Record<string, Partial<Record<Exclude<GearRarity, 'Legendary'>, Record<string, number>>>>;
+  /** slot → stats name → every ascended item with those stats, best first, where there's more than one. */
+  choices?: Record<string, Record<string, number[]>>;
   /** slot → every legendary that fits it. */
   legendary: Record<string, number[]>;
   runes: [id: number, name: string][];
@@ -25,3 +27,10 @@ export function statOptions(index: GearIndex, types: string[], rarity: Exclude<G
 /** The item to get for a slot, rarity and stats, if the game has one. */
 export const gearPick = (index: GearIndex, type: string, rarity: GearRarity, stats?: string): number | undefined =>
   rarity === 'Legendary' || !stats ? undefined : index.pick[type]?.[rarity]?.[stats];
+
+/** The items a slot can be filled with at a rarity and stats, the usual pick first (ascended can have several). */
+export function gearItems(index: GearIndex, type: string, rarity: GearRarity, stats?: string): number[] {
+  const pick = gearPick(index, type, rarity, stats);
+  const more = rarity === 'Ascended' && stats ? index.choices?.[type]?.[stats] || [] : [];
+  return pick ? [pick, ...more.filter(id => id !== pick)] : more;
+}

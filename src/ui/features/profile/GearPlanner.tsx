@@ -7,7 +7,7 @@ import CheckIcon from '@mui/icons-material/CheckCircle';
 import type { BuildSpec, CharacterSummary, GearPiece, GearRarity, GearUnlock, Goal, Item, TrackedEntry, UpgradeUnlock } from '@/domain/model';
 import { isTwoHanded, newUnlockGoal, RELICS_SECTION, weaponSetCount, type RelicOption } from '@/domain/builds';
 import { gearMatch, gearSlots, kitWeapon, sigilCount, type GearGroup, type GearSlot } from '@/domain/gear';
-import { gearPick, statOptions, type GearIndex } from '@/domain/gearIndex';
+import { gearItems, gearPick, statOptions, type GearIndex } from '@/domain/gearIndex';
 import { FEATURED_GOALS } from '@/application/goals';
 import type { Specialization } from '@/application/gameInfo';
 import { useServices } from '../../services';
@@ -18,8 +18,11 @@ import { RARITY } from '../inventory/verdicts';
 type WeaponSet = [string, string];
 const GROUPS: GearGroup[] = ['Armor', 'Weapons', 'Trinkets'];
 
-/** One slot's plan; `skip` leaves it out of the goal (it's already sorted, or not wanted). */
-interface SlotChoice { rarity: GearRarity; stats?: string; legendary?: number; skip?: boolean }
+/**
+ * One slot's plan; `item` is a particular ascended item the player wants over the usual one, and `skip`
+ * leaves the slot out of the goal (it's already sorted, or not wanted).
+ */
+interface SlotChoice { rarity: GearRarity; stats?: string; legendary?: number; item?: number; skip?: boolean }
 const DEFAULT_CHOICE: SlotChoice = { rarity: 'Ascended' };
 
 interface Props {
@@ -49,7 +52,7 @@ function startFrom(goal: Goal, upgrades?: Goal | null) {
   const groupStats = Object.fromEntries(GROUPS.map(g => [g, mostCommon(gear.filter(u => group.get(u.slot) === g && u.rarity !== 'Legendary').map(u => u.stats))])) as Record<GearGroup, string>;
   const choices: Record<string, SlotChoice> = Object.fromEntries(gear.map(u => [u.slot, u.rarity === 'Legendary'
     ? { rarity: u.rarity, legendary: u.itemId }
-    : { rarity: u.rarity, ...(u.stats && u.stats !== groupStats[group.get(u.slot) || 'Armor'] && { stats: u.stats }) }]));
+    : { rarity: u.rarity, ...(u.itemId && { item: u.itemId }), ...(u.stats && u.stats !== groupStats[group.get(u.slot) || 'Armor'] && { stats: u.stats }) }]));
   // Slots the goal left out stay left out
   group.forEach((_, slot) => { if (!choices[slot]) choices[slot] = { rarity: 'Ascended', skip: true }; });
   // Runes and sigils live on the gear goal now; older goals kept them in a goal of their own
@@ -121,19 +124,24 @@ export default function GearPlanner({ char: c, specs, onClose, onCreate, editing
 
   // Names and icons for the legendaries on offer and what's worn now
   const legendaryIds = index ? [...new Set(slots.flatMap(s => index.legendary[s.type] || []))] : [];
-  const lookIds = [...legendaryIds, ...(c.gear || []).map(p => p.id)];
+  const statsFor = (s: GearSlot) => choice(s).stats || groupStats[s.group];
+  // And the ascended items each tracked slot could be, for its Item list
+  const itemChoices = (s: GearSlot) => (index && choice(s).rarity === 'Ascended' && !choice(s).skip ? gearItems(index, s.type, 'Ascended', statsFor(s)) : []);
+  const lookIds = [...legendaryIds, ...(c.gear || []).map(p => p.id), ...slots.flatMap(itemChoices)];
   const { data: items } = useLoad(index ? () => loadItems(lookIds) : null, [lookIds.join()]);
 
-  const statsFor = (s: GearSlot) => choice(s).stats || groupStats[s.group];
   const planned = slots.map((s): GearUnlock => {
     const ch = choice(s);
     const stats = ch.rarity === 'Legendary' ? undefined : statsFor(s);
     const legendary = ch.rarity === 'Legendary' ? ch.legendary : undefined;
     const goal = legendary ? legendaryGoal(legendary, items?.[legendary]?.name) : undefined;
+    // A particular item the player picked, while it still fits the slot's stats; otherwise the usual one
+    const options = index && stats ? gearItems(index, s.type, ch.rarity, stats) : [];
+    const itemId = ch.item && options.includes(ch.item) ? ch.item : options[0];
     return {
       kind: 'gear', slot: s.slot, type: s.type, rarity: ch.rarity, character: c.name,
       ...(stats && { stats }),
-      ...(legendary ? { itemId: legendary, itemName: items?.[legendary]?.name } : index && stats ? { itemId: gearPick(index, s.type, ch.rarity, stats) } : {}),
+      ...(legendary ? { itemId: legendary, itemName: items?.[legendary]?.name } : itemId ? { itemId } : {}),
       ...(goal && { goalId: goal.id }),
     };
   });
@@ -228,7 +236,8 @@ export default function GearPlanner({ char: c, specs, onClose, onCreate, editing
                 <Typography variant="overline" color="text.secondary" sx={{ fontWeight: 700 }}>{g}</Typography>
                 {slots.filter(s => s.group === g).map(s => (
                   <SlotRow key={s.slot} slot={s} choice={choice(s)} stats={statsFor(s)} groupStats={groupStats[g]} index={index} items={items}
-                    sorted={sorted.has(s.slot)} wearing={worn.get(s.slot)} statsOptions={statOptions(index, [s.type], choice(s).rarity === 'Exotic' ? 'Exotic' : 'Ascended')}
+                    sorted={sorted.has(s.slot)} wearing={worn.get(s.slot)} itemChoices={itemChoices(s)}
+                    item={planned.find(u => u.slot === s.slot)?.itemId} statsOptions={statOptions(index, [s.type], choice(s).rarity === 'Exotic' ? 'Exotic' : 'Ascended')}
                     sigils={sigils[s.slot] || []} onSigils={v => setSigils(prev => ({ ...prev, [s.slot]: v }))}
                     onChange={ch => setChoice(s.slot, ch)} />
                 ))}
@@ -248,15 +257,19 @@ export default function GearPlanner({ char: c, specs, onClose, onCreate, editing
   );
 }
 
-function SlotRow({ slot: s, choice: ch, stats, groupStats, statsOptions, index, items, sorted: ok, wearing, sigils, onSigils, onChange }: {
+function SlotRow({ slot: s, choice: ch, stats, groupStats, statsOptions, index, items, sorted: ok, wearing, itemChoices, item, sigils, onSigils, onChange }: {
   slot: GearSlot; choice: SlotChoice; stats: string; groupStats: string; statsOptions: string[];
   index: GearIndex; items?: Record<number, Item> | null;
   /** Already worn the way the plan wants it. */
   sorted: boolean;
   wearing?: GearPiece;
+  /** The ascended items the slot could be, the usual pick first, and the one planned. */
+  itemChoices: number[]; item?: number;
   sigils: ([number, string] | null)[]; onSigils: (v: ([number, string] | null)[]) => void; onChange: (ch: Partial<SlotChoice>) => void;
 }) {
   const legendaries = index.legendary[s.type] || [];
+  // Some items share a name (an older copy, a stat-select twin): list each name once
+  const options = itemChoices.filter((id, i, all) => !items?.[id] || all.findIndex(x => items?.[x]?.name === items[id].name) === i);
   const worn = wearing && items?.[wearing.id];
   const noItem = ch.rarity !== 'Legendary' && !gearPick(index, s.type, ch.rarity, stats);
   return (
@@ -299,6 +312,20 @@ function SlotRow({ slot: s, choice: ch, stats, groupStats, statsOptions, index, 
           onChange={(_, v) => onChange({ stats: v === groupStats ? undefined : v })}
           renderInput={p => <TextField {...p} label="Stats" error={noItem}
             helperText={noItem ? `No ${ch.rarity.toLowerCase()} ${s.label.toLowerCase()} with these stats` : undefined} />} />
+      )}
+      {/* Ascended slots with more than one item to choose from: which one to go for */}
+      {options.length > 1 && (
+        <Autocomplete size="small" sx={{ flex: 1.3, minWidth: 220 }} disableClearable options={options} value={item ?? options[0]}
+          getOptionLabel={id => items?.[id]?.name || `Item ${id}`}
+          onChange={(_, v) => onChange({ item: v === itemChoices[0] ? undefined : v })}
+          renderOption={({ key, ...props }, id) => (
+            <Box component="li" key={key} {...props} sx={{ gap: 1 }}>
+              {items?.[id]?.icon && <Avatar src={items[id].icon} variant="rounded" sx={{ width: 22, height: 22 }} />}
+              {items?.[id]?.name || `Item ${id}`}
+              {id === itemChoices[0] && <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto' }}>Usual pick</Typography>}
+            </Box>
+          )}
+          renderInput={p => <TextField {...p} label="Item" />} />
       )}
       {s.group === 'Weapons' && Array.from({ length: sigilCount(s.weapon) }, (_, n) => (
         <Autocomplete key={n} size="small" sx={{ flex: 1, minWidth: 180 }} options={index.sigils} value={sigils[n] || null}

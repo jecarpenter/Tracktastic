@@ -7,6 +7,8 @@
 //   stats:   { statsId: name }                        every stat combination gear can carry
 //   pick:    { slot: { rarity: { statName: itemId } } } one item per slot, rarity and stats, preferring
 //            ones that can be crafted (ascended) or bought (exotic)
+//   choices: { slot: { statName: itemId[] } }      every ascended item for a slot and stats, best first,
+//            where there's more than one to choose from
 //   legendary: { slot: itemId[] }
 //   runes, sigils: [itemId, name][]
 // where slot is "Helm:Heavy" for armor, the weapon type ("Greatsword") for weapons, "Ring", "Accessory",
@@ -79,7 +81,7 @@ const score = i => {
   if (i.rarity === 'Exotic') return (tradeable(i) ? 4 : 0) + (fixed ? 2 : 0) + (craftable.has(i.id) ? 1 : 0);
   return (craftable.has(i.id) ? 4 : 0) + (fixed ? 2 : 0);
 };
-const pick = {}, best = {}, legendary = {};
+const pick = {}, best = {}, legendary = {}, all = {};
 items.filter(i => i.type !== 'UpgradeComponent').forEach(i => {
   const slot = slotOf(i);
   if (i.rarity === 'Legendary') { (legendary[slot] ||= []).push(i.id); return; }
@@ -87,6 +89,7 @@ items.filter(i => i.type !== 'UpgradeComponent').forEach(i => {
   const names = [...new Set((d.infix_upgrade?.id ? [d.infix_upgrade.id] : d.stat_choices || []).map(id => stats[id]).filter(Boolean))];
   names.forEach(name => {
     const key = `${slot}|${i.rarity}|${name}`;
+    if (i.rarity === 'Ascended') (all[key] ||= []).push(i);
     if (best[key] && score(best[key]) >= score(i)) return;
     best[key] = i;
     ((pick[slot] ||= {})[i.rarity] ||= {})[name] = i.id;
@@ -96,6 +99,14 @@ items.filter(i => i.type !== 'UpgradeComponent').forEach(i => {
 const upgrades = kind => items.filter(i => i.type === 'UpgradeComponent' && i.name.startsWith(`Superior ${kind} of `) && tradeable(i))
   .map(i => [i.id, i.name]).sort((a, b) => a[1].localeCompare(b[1]));
 
-const out = { stats, pick, legendary, runes: upgrades('Rune'), sigils: upgrades('Sigil') };
+// Every ascended item for a slot and stats, for players who want a particular one
+const choices = {};
+Object.entries(all).forEach(([key, list]) => {
+  if (list.length < 2) return;
+  const [slot, , name] = key.split('|');
+  (choices[slot] ||= {})[name] = list.sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name)).map(i => i.id);
+});
+
+const out = { stats, pick, choices, legendary, runes: upgrades('Rune'), sigils: upgrades('Sigil') };
 await writeFile(new URL('../src/content/gearIndex.json', import.meta.url), JSON.stringify(out));
 console.log(`Wrote ${Object.keys(pick).length} slots, ${out.runes.length} runes, ${out.sigils.length} sigils`);
