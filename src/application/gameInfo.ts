@@ -3,7 +3,7 @@ import type { Gw2Api } from './ports';
 // Names and icons the profile page shows: professions, specializations and stat combinations.
 // None of it changes between visits, so each is fetched once.
 
-export interface Profession { id: string; name: string; icon: string; icon_big?: string }
+export interface Profession { id: string; name: string; icon: string; icon_big?: string; specializations?: number[] }
 export interface Specialization {
   id: number; name: string; profession: string; elite: boolean; icon: string;
   background?: string; profession_icon?: string; profession_icon_big?: string;

@@ -14,7 +14,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import type { Goal, ProgressContext } from '@/domain/model';
 import { goalCategory, groupGoals } from '@/domain/goals';
 import { goalSummary } from '@/domain/progress';
-import { buildCharacter } from '@/domain/builds';
+import { buildCharacter, buildLabel } from '@/domain/builds';
 import { useStoredState } from '../../hooks/useStoredState';
 import { Progress } from '../../shared/common';
 import { COLLECTIONS_VIEW, COMPLETED_VIEW, HOME_VIEW, INVENTORY_VIEW, MAP_VIEW, MATERIALS_VIEW, PROFILE_VIEW, TODAY_VIEW } from '../../views';
@@ -89,7 +89,7 @@ export function GoalsPanel({ goals, ctx, active, onSelect, onManage, pausedCount
         <Collapse in={open}>
           {list.map(g => <GoalRow key={g.id} goal={g} ctx={ctx} active={g.id === active} onSelect={onSelect}
             // Under the character's name, "Bran Landry's Evoker gear" reads as "Evoker gear"
-            name={strip && g.name.startsWith(`${strip}'s `) ? g.name.slice(strip.length + 3).replace(/^./, c => c.toUpperCase()) : g.name} />)}
+            name={buildLabel(g, strip)} />)}
         </Collapse>
       </Box>
     );

@@ -27,8 +27,9 @@ interface Props {
 export default function ProfilePage({ account, ctx, goals, completed, prefs, setPrefs, onOpen, onConnect, onCreateGear }: Props) {
   const { gameInfo } = useServices();
   const chars = useMemo(() => sortCharacters(account?.characters || [], prefs.main), [account?.characters, prefs.main]);
-  const specIds = [...new Set(chars.flatMap(c => c.build?.specs || []))];
   const { data: professions } = useLoad(chars.length ? () => gameInfo.professions() : null, [chars.length > 0]);
+  // What each character runs, and every specialization of its profession, for the builds it plans
+  const specIds = [...new Set(chars.flatMap(c => [...(c.build?.specs || []), ...(professions?.[c.profession]?.specializations || [])]))];
   const { data: specs } = useLoad(specIds.length ? () => gameInfo.specializations(specIds) : null, [specIds.join()]);
   const [picked, setPicked] = useStoredState<string | null>('profileCharacter', null);
   const selected = chars.find(c => c.name === picked) || chars[0];

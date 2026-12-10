@@ -217,6 +217,10 @@ export const isGearGoal = (goal: Goal) => !!goal.unlocks?.some(u => u.kind === '
 /** The character a gear (or runes and sigils) goal is for. */
 export const buildCharacter = (goal: Goal) => goal.unlocks?.find(u => u.kind === 'gear' || u.kind === 'upgrade')?.character;
 
+/** A build goal's name where its character is already shown: "Bran's Evoker gear" reads "Evoker gear". */
+export const buildLabel = (goal: Goal, who?: string) =>
+  who && goal.name.startsWith(`${who}'s `) ? goal.name.slice(who.length + 3).replace(/^./, c => c.toUpperCase()) : goal.name;
+
 export function newUnlockGoal(
   name: string,
   { relics = [], specs = [], consumables = [], build = null, gear = [], upgrades = [] }:
