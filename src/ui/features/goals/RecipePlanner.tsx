@@ -1,10 +1,12 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import {
-  Alert, Avatar, Box, FormControlLabel, alpha, type Theme, IconButton, LinearProgress, Link, MenuItem, Paper, Skeleton, Stack, Switch, Table,
+  Alert, Avatar, Box, Button, FormControlLabel, alpha, type Theme, IconButton, LinearProgress, Link, MenuItem, Paper, Skeleton, Stack, Switch, Table,
   TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
+import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import ClockIcon from '@mui/icons-material/ScheduleOutlined';
 import type { AccountSnapshot, Goal, Item, ProgressContext } from '@/domain/model';
 import { dailyCraftDays, dailyCrafts, madeToday, type DailyCraft } from '@/domain/dailyCrafts';
@@ -345,6 +347,11 @@ function RecipeTree({ plans, book, items, names, onPick, account, focusItem }: {
     if (path) setOpen(s => { const n = new Set(s); path.split('.').forEach((_, i, a) => i < a.length - 1 && n.add(a.slice(0, i + 1).join('.'))); return n; });
   }
   const toggle = (path: string) => setOpen(s => { const n = new Set(s); if (n.has(path)) n.delete(path); else n.add(path); return n; });
+  // Expand all opens every step still needed under an item (like the gear list's recipes); Collapse all closes the item again
+  const isAllOpen = (paths: Set<string>) => paths.size > 0 && [...paths].every(p => open.has(p));
+  const expand = (paths: Set<string>) => setOpen(s => new Set([...s, ...paths]));
+  const collapse = (paths: Set<string>) => setOpen(s => new Set([...s].filter(p => !paths.has(p))));
+  const everything = allPaths(plans);
 
   const rows: ReactNode[] = [];
   const walk = (n: PlanNode, path: string, depth: number) => {
@@ -362,6 +369,7 @@ function RecipeTree({ plans, book, items, names, onPick, account, focusItem }: {
               : <Box sx={{ width: 30, flex: 'none' }} />}
             {n.kind === 'c' && n.id === COIN ? <span>Coin</span> : <ItemName id={n.id} kind={n.kind} items={items} names={names} bold={n.children.length > 0} />}
             {n.kind === 'i' && left > 0 && <DailyTag id={n.id} account={account} />}
+            {depth === 0 && n.children.length > 0 && expandAllButton(branchPaths(n, path))}
           </Stack>
         </TableCell>
         <TableCell>
@@ -380,6 +388,16 @@ function RecipeTree({ plans, book, items, names, onPick, account, focusItem }: {
     );
     if (isOpen) n.children.forEach((c, i) => walk(c, `${path}.${i}`, depth + 1));
   };
+  const expandAllButton = (paths: Set<string>, sx?: object) => {
+    const all = isAllOpen(paths);
+    if (!paths.size) return null;
+    return (
+      <Button size="small" onClick={() => (all ? collapse(paths) : expand(paths))} startIcon={all ? <UnfoldLessIcon /> : <UnfoldMoreIcon />}
+        sx={{ ml: 'auto', py: 0, minHeight: 0, flex: 'none', whiteSpace: 'nowrap', ...sx }}>
+        {all ? 'Collapse all' : 'Expand all'}
+      </Button>
+    );
+  };
   plans.forEach((p, i) => walk(p, String(i), 0));
 
   return (
@@ -389,10 +407,10 @@ function RecipeTree({ plans, book, items, names, onPick, account, focusItem }: {
           <TableRow>
             <TableCell sx={{ whiteSpace: 'nowrap', width: 128 }}>Still to get</TableCell>
             <TableCell>
-              Item
-              <Tooltip title="Open every step">
-                <Link component="button" variant="body2" sx={{ ml: 1.5 }} onClick={() => setOpen(allPaths(plans))}>open all</Link>
-              </Tooltip>
+              <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+                Item
+                {plans.length > 1 && expandAllButton(everything, { ml: 1 })}
+              </Stack>
             </TableCell>
             <TableCell sx={{ width: { xs: 200, md: 300 } }}>How</TableCell>
             <TableCell align="right" sx={{ width: 112 }}>Cost</TableCell>
@@ -415,9 +433,18 @@ function pathTo(plans: PlanNode[], id: number): string | null {
   return null;
 }
 
+/** The steps Expand all opens under a node (itself included): those with a recipe, skipping ones you have enough of. */
+function branchPaths(node: PlanNode, path: string, out = new Set<string>()): Set<string> {
+  const enough = node.kind === 'i' && node.have >= node.need;
+  if (node.children.length && (!enough || !path.includes('.'))) {
+    out.add(path);
+    node.children.forEach((c, i) => branchPaths(c, `${path}.${i}`, out));
+  }
+  return out;
+}
+
 function allPaths(plans: PlanNode[]): Set<string> {
   const out = new Set<string>();
-  const walk = (n: PlanNode, p: string) => { if (n.children.length) { out.add(p); n.children.forEach((c, i) => walk(c, `${p}.${i}`)); } };
-  plans.forEach((p, i) => walk(p, String(i)));
+  plans.forEach((p, i) => branchPaths(p, String(i), out));
   return out;
 }
