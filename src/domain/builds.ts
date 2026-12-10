@@ -9,7 +9,7 @@
 //   'SotO'      Expanded Weapon Proficiency (the Astral Ward Arsenal achievement)
 //   'JW'        land spear: the Lowland Spear Training mastery (Janthir Wilds)
 
-import type { BitNames, BuildSpec, Goal, ItemUnlock, MasteryUnlock, ProgressContext, SpecUnlock } from './model';
+import type { BitNames, BuildSpec, GearUnlock, Goal, ItemUnlock, MasteryUnlock, ProgressContext, SpecUnlock, UpgradeUnlock } from './model';
 import { achProgress, bitState, itemState, masteryState, specState } from './progress';
 import { newGoalId, plural } from './goals';
 
@@ -56,6 +56,12 @@ export const isTwoHanded = (weapon: string) => TABLE[weapon]?.[0] === TWO;
 
 // Engineers and Elementalists can't swap weapons, so they only have one land weapon set
 export const weaponSetCount = (profession: string) => (profession === 'Engineer' || profession === 'Elementalist' ? 1 : 2);
+/**
+ * The weapon sets a build uses: both for professions that swap in combat; otherwise the first, and
+ * a second only when one is picked (Elementalists and Engineers can swap to it out of combat).
+ */
+export const buildSets = (build: BuildSpec): [string, string][] =>
+  build.sets.slice(0, weaponSetCount(build.profession) > 1 || build.sets[1]?.[0] ? 2 : 1);
 
 /** Weapons a profession can put in a hand, each with its rule. */
 export function weaponOptions(profession: string, hand: Hand) {
@@ -85,9 +91,12 @@ export const WEAPONMASTER_ACH = 7244; // Weaponmaster Training
 export const ARSENAL_ACH = 7781; // Astral Ward Arsenal → Expanded Weapon Proficiency
 export const LOWLAND_SPEAR: MasteryUnlock = { kind: 'mastery', id: 42, name: 'Lowland Spear Training', levels: 1 }; // first Lowland Kodan level
 
+// Path of Fire has come with Heart of Thorns for years, and accounts that bought it that way only list PoF
+const INCLUDED_WITH: Record<string, string[]> = { heartofthorns: ['pathoffire'] };
 const owns = (access: Set<string>, code: string) => {
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
-  return [...access].some(a => norm(a) === norm(code));
+  const want = [norm(code), ...(INCLUDED_WITH[norm(code)] || [])];
+  return [...access].some(a => want.includes(norm(a)));
 };
 
 export interface BuildSlot { set: number; hand: Hand; weapon: string; rule: string | null }
@@ -106,7 +115,7 @@ export function checkBuild(ctx: ProgressContext, goal: Goal, bitNames: BitNames 
   const chars = acc?.characters;
   const mine = chars?.filter(c => c.profession === b.profession) || [];
   rows.push({
-    key: 'char', group: 'Character', label: `A ${b.profession} character`,
+    key: 'char', group: 'Character', label: `${/^[AEIOU]/.test(b.profession) ? 'An' : 'A'} ${b.profession} character`,
     status: chars ? mine.length > 0 : null,
     detail: !chars ? 'Connect your account (characters permission) to check'
       : mine.length ? mine.map(c => `${c.name} (${c.level})`).join(', ') : 'Make one at character select',
@@ -115,15 +124,17 @@ export function checkBuild(ctx: ProgressContext, goal: Goal, bitNames: BitNames 
   let specDone = true;
   if (b.elite) {
     const exp = specExpansion(b.elite);
-    if (exp) {
-      rows.push({
-        key: 'exp', group: 'Character', label: `Own ${exp[1]}`, detail: `${b.elite} is part of ${exp[1]}`,
-        status: acc?.access ? owns(acc.access, exp[0]) : null,
-      });
-    }
     const u = goal.unlocks?.find((x): x is SpecUnlock => x.kind === 'spec');
     const st = u && specState(ctx, goal, u);
     specDone = !!st?.done;
+    if (exp) {
+      // The API's access list lags behind new expansions; a character with the spec trained proves it's owned
+      const trained = st?.source === 'api';
+      rows.push({
+        key: 'exp', group: 'Character', label: `Own ${exp[1]}`, detail: `${b.elite} is part of ${exp[1]}`,
+        status: trained || (acc?.access ? owns(acc.access, exp[0]) : null),
+      });
+    }
     rows.push({
       key: 'spec', group: 'Character', label: `${b.elite} trained`, status: specDone,
       detail: st?.trainedOn.length ? `Trained on ${st.trainedOn.join(', ')}` : 'Spend hero points on the elite specialization line, or tick it on the Unlocks tab',
@@ -168,7 +179,7 @@ export function checkBuild(ctx: ProgressContext, goal: Goal, bitNames: BitNames 
 
 /** The weapons in a build, skipping empty slots. */
 export function buildSlots(build: BuildSpec): BuildSlot[] {
-  return build.sets.slice(0, weaponSetCount(build.profession)).flatMap((set, i) => {
+  return buildSets(build).flatMap((set, i) => {
     const out: BuildSlot[] = [];
     if (set[0]) out.push({ set: i, hand: MAIN, weapon: set[0], rule: weaponRule(build.profession, set[0], MAIN) });
     if (set[1] && !isTwoHanded(set[0])) out.push({ set: i, hand: OFF, weapon: set[1], rule: weaponRule(build.profession, set[1], OFF) });
@@ -197,17 +208,26 @@ export interface UnlockCatalog { relics: RelicOption[]; specs: SpecOption[]; con
  * A goal made of picked unlocks. Relics ride on their set achievements; the rest are `unlocks`.
  * With `build`, the weapon unlocks its weapons need are added too.
  */
+/** The section a build's relics are listed in. */
+export const RELICS_SECTION = 'Relics';
+
+/** True for a build's gear goal: one that plans the pieces a character wears. */
+export const isGearGoal = (goal: Goal) => !!goal.unlocks?.some(u => u.kind === 'gear');
+
+/** The character a gear (or runes and sigils) goal is for. */
+export const buildCharacter = (goal: Goal) => goal.unlocks?.find(u => u.kind === 'gear' || u.kind === 'upgrade')?.character;
+
 export function newUnlockGoal(
   name: string,
-  { relics = [], specs = [], consumables = [], build = null }:
-    { relics?: RelicOption[]; specs?: SpecOption[]; consumables?: ConsumableOption[]; build?: BuildSpec | null },
+  { relics = [], specs = [], consumables = [], build = null, gear = [], upgrades = [] }:
+    { relics?: RelicOption[]; specs?: SpecOption[]; consumables?: ConsumableOption[]; build?: BuildSpec | null; gear?: GearUnlock[]; upgrades?: UpgradeUnlock[] },
   need: number,
 ): Goal & { type: 'custom' } {
   const sections: Goal['sections'] = [];
   const only: Record<number, number[]> = {};
   relics.forEach(r => {
-    let section = sections.find(s => s.title === 'Relics');
-    if (!section) sections.push(section = { title: 'Relics', achievements: [] });
+    let section = sections.find(s => s.title === RELICS_SECTION);
+    if (!section) sections.push(section = { title: RELICS_SECTION, achievements: [] });
     if (!section.achievements.includes(r.ach)) section.achievements.push(r.ach);
     (only[r.ach] ||= []).push(r.bit);
   });
@@ -217,8 +237,9 @@ export function newUnlockGoal(
 
   const weapons = build ? buildSlots(build).length : 0;
   const parts = build
-    ? [[build.elite || 'Core', build.profession].join(' '), weapons && plural(weapons, 'weapon'), relics.length && plural(relics.length, 'relic')]
-    : [relics.length && plural(relics.length, 'relic'), specs.length && plural(specs.length, 'elite spec')];
+    ? [[build.elite || 'Core', build.profession].join(' '), gear.length ? plural(gear.length, 'gear piece') : weapons && plural(weapons, 'weapon'), relics.length && plural(relics.length, 'relic')]
+    : [relics.length && plural(relics.length, 'relic'), specs.length && plural(specs.length, 'elite spec'),
+      (['Rune', 'Sigil'] as const).map(t => upgrades.filter(u => u.upgradeType === t).length).map((n, i) => n && plural(n, i ? 'sigil' : 'rune')).filter(Boolean).join(' and ')];
   parts.push(consumables.length && plural(consumables.length, 'consumable'));
   return {
     id: newGoalId(),
@@ -233,6 +254,19 @@ export function newUnlockGoal(
       ...specs.map((s): SpecUnlock => ({ kind: 'spec', ...s })),
       ...(needs.spear ? [LOWLAND_SPEAR] : []),
       ...consumables.map((c): ItemUnlock => ({ kind: 'item', ...c, need })),
+      ...gear,
+      ...upgrades,
     ],
   };
+}
+
+/**
+ * An older gear goal's separate runes and sigils goal, folded in (and removed) when the build is
+ * edited. Never the gear goal itself, nor any other build: gear goals hold their own runes now.
+ */
+export function separateUpgradesGoal(goal: Goal, goals: Goal[]): Goal | null {
+  if (goal.companion) return goals.find(g => g.id === goal.companion && g.id !== goal.id) || null;
+  const who = goal.unlocks?.find(u => u.kind === 'gear')?.character;
+  return goals.find(g => g.id !== goal.id && !g.build && !isGearGoal(g)
+    && g.unlocks?.some(u => u.kind === 'upgrade' && u.character === who)) || null;
 }

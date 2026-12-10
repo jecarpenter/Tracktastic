@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  Alert, Box, Button, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Skeleton, Stack, Tab, Tabs, Typography,
+  Alert, Box, Button, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Skeleton, Stack, Tab, Tabs, TextField, Tooltip, Typography,
 } from '@mui/material';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import DeleteIcon from '@mui/icons-material/DeleteOutlined';
+import EditIcon from '@mui/icons-material/EditOutlined';
 import PauseIcon from '@mui/icons-material/PauseCircleOutlined';
 import ReplayIcon from '@mui/icons-material/Replay';
 import TrophyIcon from '@mui/icons-material/EmojiEventsOutlined';
@@ -14,6 +15,7 @@ import { bitState, goalOwned, goalSummary } from '@/domain/progress';
 import { goalPlan, stepTarget, type PlanItem, type StepTarget } from '@/domain/plan';
 import type { Step } from '@/domain/model';
 import { recipeIds } from '@/domain/recipes';
+import { isGearGoal } from '@/domain/builds';
 import { focusSx, useFocusHighlight, type FocusRequest } from '../../shared/focusHighlight';
 import { useServices } from '../../services';
 import { useLoad } from '../../hooks/useLoad';
@@ -40,16 +42,26 @@ interface Props {
   setManualValue: SetManual;
   onRemove?: (goal: Goal) => void;
   onPause?: (goal: Goal) => void;
+  /** Picks the plan step to work on next (undefined goes back to the suggestion). */
+  onFocus?: (goal: Goal, key: string | undefined) => void;
   /** Marks a finished goal complete; without it there's no Complete button. */
   onComplete?: (goal: Goal) => void;
   /** Puts a completed goal back among the tracked ones. */
   onReopen?: (goal: Goal) => void;
   /** Shown inside another page (Home), which already shows the goal's name, progress and options. */
   embedded?: boolean;
+  /** Opens the editor for a build goal you made; without it there's no Edit build button. */
+  onEditBuild?: (goal: Goal) => void;
+  /** Renames a goal you made; without it the name can't be changed. */
+  onRename?: (goal: Goal, name: string) => void;
 }
 
-export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove, onPause, onComplete, onReopen, embedded }: Props) {
-  const [view, setView] = useState<View>(goal.build ? 'build' : 'plan');
+export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove, onPause, onComplete, onReopen, embedded, onEditBuild, onRename, onFocus }: Props) {
+  // The name being typed while renaming, or null
+  const [draft, setDraft] = useState<string | null>(null);
+  const saveName = () => { if (draft != null && draft.trim() && draft.trim() !== goal.name) onRename?.(goal, draft); setDraft(null); };
+  const hasGear = isGearGoal(goal);
+  const [view, setView] = useState<View>(goal.build && !hasGear ? 'build' : 'plan');
   const [menuEl, setMenuEl] = useState<HTMLElement | null>(null);
   const s = goalSummary(ctx, goal);
   // The recipe data is a separate download, fetched only for goals that make an item
@@ -60,14 +72,16 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
   // Keyed by goal so switching goals never reads as finishing one
   const finished = useCelebrate(s.pct >= 100, goal.id);
   // The plan only earns a tab when there's an order to follow
-  const plan = goalPlan(ctx, goal);
+  const plan = useMemo(() => goalPlan(ctx, goal), [ctx, goal]);
+  // A build lists what it asks for (its relic) first, then how to earn it
+  const achievementSections = hasGear ? [...goal.sections.filter(x => !x.auto), ...goal.sections.filter(x => x.auto)] : goal.sections;
   const showPlan = !!plan && (plan.total >= 2 || plan.phases.some(p => p.id === 'early'));
   const views = ([
     showPlan && ['plan', 'Plan'],
     goal.wardrobe && ['wardrobe', 'Collection'],
     goal.build && ['build', 'Build'],
     s.total > 0 && ['achievements', goal.only && !goal.build ? `Relics (${relicCount(ctx, goal)})` : `Achievements (${s.done}/${s.total})`],
-    s.unlocksTotal > 0 && ['unlocks', `${goal.kind === 'Masteries' ? 'Masteries' : 'Unlocks'} (${s.unlocksDone}/${s.unlocksTotal})`],
+    s.unlocksTotal > 0 && ['unlocks', `${goal.kind === 'Masteries' ? 'Masteries' : hasGear ? 'Gear & unlocks' : goal.unlocks?.some(u => u.kind === 'upgrade') ? 'Runes & sigils' : 'Unlocks'} (${s.unlocksDone}/${s.unlocksTotal})`],
     goal.steps && ['crafting', `${goal.materials ? 'Components' : 'Steps'} (${s.steps}/${s.stepMax})`],
     // The shopping list follows the recipe choices, so it replaces the hand-made materials list when there is one
     hasRecipe ? ['recipe', 'Recipe & shopping list'] : goal.materials && ['materials', 'Materials'],
@@ -103,11 +117,26 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
       {!embedded && (<>
       <Stack direction="row" sx={{ alignItems: 'flex-start', gap: 1 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography variant="h5" component="h2" sx={{ fontWeight: 700 }}>
-            {goal.name}{goalOwned(ctx, goal) && <OwnedChip />}
-          </Typography>
+          {draft != null ? (
+            <TextField value={draft} onChange={e => setDraft(e.target.value)} autoFocus fullWidth size="small" variant="standard"
+              onBlur={saveName} onKeyDown={e => { if (e.key === 'Enter') saveName(); if (e.key === 'Escape') setDraft(null); }}
+              placeholder={goal.name} helperText="Enter to save, Esc to cancel"
+              slotProps={{ htmlInput: { 'aria-label': 'Goal name', maxLength: 80 }, input: { sx: { fontSize: 24, fontWeight: 700 } } }} />
+          ) : (
+            <Typography variant="h5" component="h2" sx={{ fontWeight: 700 }}>
+              {goal.name}{goalOwned(ctx, goal) && <OwnedChip />}
+            </Typography>
+          )}
           {goal.subtitle && <Typography color="text.secondary">{goal.subtitle}</Typography>}
         </Box>
+        {/* A build opens its editor (name included); other goals you made rename in place */}
+        {(onEditBuild || onRename) && draft == null && (
+          <Tooltip title={onEditBuild ? 'Edit build' : 'Rename'}>
+            <IconButton aria-label={onEditBuild ? 'Edit build' : 'Rename goal'} onClick={() => (onEditBuild ? onEditBuild(goal) : setDraft(goal.name))}>
+              <EditIcon />
+            </IconButton>
+          </Tooltip>
+        )}
         <IconButton aria-label="Goal options" onClick={e => setMenuEl(e.currentTarget)}><MoreVertIcon /></IconButton>
         <Menu anchorEl={menuEl} open={!!menuEl} onClose={() => setMenuEl(null)}>
           {goal.completedAt ? (
@@ -119,6 +148,12 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
             <MenuItem onClick={() => { setMenuEl(null); onPause?.(goal); }}>
               <ListItemIcon><PauseIcon fontSize="small" /></ListItemIcon>
               <ListItemText secondary="Keeps it in your goals">Pause tracking</ListItemText>
+            </MenuItem>
+          )}
+          {onRename && (
+            <MenuItem onClick={() => { setMenuEl(null); setDraft(goal.name); }}>
+              <ListItemIcon><EditIcon fontSize="small" /></ListItemIcon>
+              <ListItemText secondary="Call it what you're going for">Rename</ListItemText>
             </MenuItem>
           )}
           <MenuItem onClick={() => { setMenuEl(null); onRemove?.(goal); }}>
@@ -162,9 +197,9 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
         </Tabs>
       )}
 
-      {current === 'achievements' && goal.sections.map(sec => (
+      {current === 'achievements' && achievementSections.map(sec => (
         <Box key={sec.title}>
-          <SectionTitle>{sec.title}</SectionTitle>
+          <SectionTitle>{sec.auto && hasGear ? 'How to get it' : sec.title}</SectionTitle>
           {s.owned && sec === goal.sections[0] && (
             <Typography variant="body2" color="text.secondary" sx={{ mt: -0.5, mb: 1.5 }}>
               You don't need these any more. They show how far your account got on this route, in case you want them for
@@ -173,9 +208,9 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
           )}
           {sec.auto && (
             <Typography variant="body2" color="text.secondary" sx={{ mt: -0.5, mb: 1.5 }}>
-              This goal depends on these achievements even though its own collections don't list them. Each card
+              {hasGear ? "Finish these to earn what's above. Your progress updates from your account as you go." : <>This goal depends on these achievements even though its own collections don't list them. Each card
               says what needs it. A few reward items can also be bought another way; the collection step's own note
-              says so when that's the case.
+              says so when that's the case.</>}
             </Typography>
           )}
           {sec.achievements.map(id => (ctx.defs[id] || ctx.defsLoaded
@@ -184,9 +219,10 @@ export default function GoalPage({ goal, ctx, bitNames, setManualValue, onRemove
         </Box>
       ))}
 
-      {current === 'plan' && <GoalPlanView goal={goal} ctx={ctx} onShow={showItem} />}
+      {current === 'plan' && <GoalPlanView goal={goal} ctx={ctx} bitNames={bitNames} onShow={showItem}
+        onFocus={onFocus && (key => onFocus(goal, key))} />}
       {current === 'wardrobe' && <WardrobeList goal={goal} ctx={ctx} setManualValue={setManualValue} />}
-      {current === 'build' && <BuildPanel goal={goal} ctx={ctx} bitNames={bitNames} />}
+      {current === 'build' && <BuildPanel goal={goal} ctx={ctx} bitNames={bitNames} onEdit={onEditBuild && (() => onEditBuild(goal))} />}
       {current === 'unlocks' && (goal.kind === 'Masteries'
         ? <MasteryList goal={goal} ctx={ctx} setManualValue={setManualValue} />
         : <UnlockList goal={goal} ctx={ctx} setManualValue={setManualValue} />)}

@@ -1,10 +1,11 @@
-import { Alert, Box, Chip, List, ListItem, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, List, ListItem, Paper, Stack, Typography } from '@mui/material';
+import EditIcon from '@mui/icons-material/EditOutlined';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/ErrorOutlineOutlined';
 import HelpIcon from '@mui/icons-material/HelpOutlineOutlined';
 import type { SxProps, Theme } from '@mui/material';
 import type { BitNames, Goal, ProgressContext } from '@/domain/model';
-import { checkBuild, isTwoHanded, weaponSetCount, type BuildCheck } from '@/domain/builds';
+import { buildSets, checkBuild, isTwoHanded, type BuildCheck } from '@/domain/builds';
 import { Shine, useCelebrate } from '../../shared/celebrate';
 
 const TONE = (status: boolean | null | undefined) => (status === true ? 'success.main' : status === false ? 'warning.main' : 'text.disabled');
@@ -14,8 +15,9 @@ const StatusIcon = ({ status, sx, fontSize }: { status: boolean | null | undefin
 };
 
 /** The build's loadout and everything it still needs before it can be played. */
-export default function BuildPanel({ goal, ctx, bitNames }: { goal: Goal; ctx: ProgressContext; bitNames: BitNames }) {
+export default function BuildPanel({ goal, ctx, bitNames, onEdit }: { goal: Goal; ctx: ProgressContext; bitNames: BitNames; onEdit?: () => void }) {
   const b = goal.build!;
+  const sets = buildSets(b);
   const rows = checkBuild(ctx, goal, bitNames);
   const met = rows.filter(r => r.status === true).length;
   const missing = rows.filter(r => r.status === false);
@@ -31,13 +33,14 @@ export default function BuildPanel({ goal, ctx, bitNames }: { goal: Goal; ctx: P
         {celebrated > 0 && <Shine key={celebrated} />}
         <Paper sx={{ p: 2 }}>
           <Stack direction="row" sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap', mb: 1.5 }}>
-            <Typography variant="h6" component="h3">{b.elite || 'Core'} {b.profession}</Typography>
+            <Typography variant="h6" component="h3" sx={{ flex: 1 }}>{b.elite || 'Core'} {b.profession}</Typography>
+            {onEdit && <Button size="small" variant="outlined" startIcon={<EditIcon />} onClick={onEdit}>Edit build</Button>}
           </Stack>
           <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 2 }}>
-            {b.sets.slice(0, weaponSetCount(b.profession)).map((set, i) => (
+            {sets.map((set, i) => (
               <Box key={i} sx={{ flex: 1 }}>
                 <Typography variant="overline" color="text.secondary" sx={{ fontWeight: 700 }}>
-                  {weaponSetCount(b.profession) === 1 ? 'Weapons' : `Weapon set ${i + 1}`}
+                  {sets.length === 1 ? 'Weapons' : `Weapon set ${i + 1}`}
                 </Typography>
                 <Stack direction="row" sx={{ gap: 1 }}>
                   {isTwoHanded(set[0])

@@ -219,8 +219,9 @@ function GoalRow({ goal: g, first, tracked, expanded, ctx, bitNames, setManualVa
         <Box sx={{ flex: 1, minWidth: 0, opacity: tracked ? 1 : 0.7 }}>
           <Stack direction="row" sx={{ alignItems: 'baseline', gap: 1, justifyContent: 'space-between' }}>
             <Box sx={{ minWidth: 0 }}>
+              {/* The name opens the goal's page; the arrow beside it opens the summary here */}
               {tracked ? (
-                <Link component="button" underline="hover" color="inherit" onClick={onExpand}
+                <Link component="button" underline="hover" color="inherit" onClick={onOpen} title={`Open ${g.name}`}
                   sx={{ fontWeight: 600, fontSize: 'inherit', textAlign: 'left', display: 'block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {g.name}{goalOwned(ctx, g) && <OwnedChip />}
                 </Link>

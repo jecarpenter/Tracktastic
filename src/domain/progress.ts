@@ -2,6 +2,7 @@ import type {
   AchievementDef, CraftUnlock, Goal, ItemUnlock, MasteryUnlock, ProgressContext, Source, SpecUnlock, Step, Unlock,
 } from './model';
 import { wardrobeSummary } from './wardrobe';
+import { gearState, upgradeState } from './gear';
 
 // Progress rules. A step counts as done when the API says so ('api') or the player ticked it
 // ('manual'). Manual ticks are keyed by what they tick, so two goals sharing it share the tick:
@@ -98,6 +99,8 @@ export function unlockDone(ctx: ProgressContext, goal: Goal, u: Unlock): { done:
       const s = itemState(ctx, goal, u);
       return { done: s.done, fraction: s.done ? 1 : s.have != null ? Math.min(s.have / s.need, 1) : 0 };
     }
+    case 'gear': { const s = gearState(ctx, goal, u); return { done: s.done, fraction: s.fraction }; }
+    case 'upgrade': { const s = upgradeState(ctx, goal, u); return { done: s.done, fraction: s.done ? 1 : (s.have || 0) / s.need }; }
   }
 }
 

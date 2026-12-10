@@ -51,6 +51,15 @@ export function useGoals() {
     setTracked(t => t.map(x => (x.id === id ? { ...x, paused } : x)));
   }, [setTracked]);
 
+  /** Sets the plan step the player is working on next, or clears it (undefined) to follow the suggestion. */
+  const setFocus = useCallback((id: string, key: string | undefined) => {
+    setTracked(t => t.map(x => {
+      if (x.id !== id) return x;
+      const { focus: _old, ...rest } = x;
+      return (key ? { ...rest, focus: key } : rest) as TrackedEntry;
+    }));
+  }, [setTracked]);
+
   /** Marks a goal complete (now) or, with false, puts it back among the tracked goals. */
   const setCompleted = useCallback((id: string, done: boolean) => {
     setTracked(t => t.map(x => {
@@ -58,6 +67,20 @@ export function useGoals() {
       const { completedAt: _drop, ...rest } = x;
       return done ? { ...rest, completedAt: new Date().toISOString(), paused: false } : rest;
     }) as TrackedEntry[]);
+  }, [setTracked]);
+
+  /** Replaces a stored goal you made with a new version, keeping where it sits and whether it's paused or done. */
+  const updateGoal = useCallback((entry: TrackedEntry) => {
+    setTracked(t => t.map(x => (x.id === entry.id
+      ? { ...entry, ...(x.paused && { paused: x.paused }), ...(x.completedAt && { completedAt: x.completedAt }), ...(x.focus && { focus: x.focus }) } as TrackedEntry
+      : x)));
+  }, [setTracked]);
+
+  /** Renames a goal you made; a blank name is ignored. */
+  const renameGoal = useCallback((id: string, name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    setTracked(t => t.map(x => (x.id === id && x.type === 'custom' ? { ...x, name: clean } : x)));
   }, [setTracked]);
 
   /** Removes a goal and returns a function that puts it back where it was. */
@@ -72,6 +95,6 @@ export function useGoals() {
     allGoals, goals, completed, defs, bitNames, achievementIds, idsKey, loading, error,
     /** True while any definition load is running; read during effects to wait for it. */
     busy: () => inFlight.current > 0,
-    addGoal, setPaused, setCompleted, removeGoal,
+    addGoal, setPaused, setCompleted, removeGoal, updateGoal, renameGoal, setFocus,
   };
 }

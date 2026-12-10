@@ -9,11 +9,13 @@ import { loadAchievementScore } from './points';
 import { sourceAchievements, wikiAcquisition } from './collections';
 import type { WardrobeEntry } from './catalogs';
 import { createAccountCache } from './accountCache';
+import { createGameInfo } from './gameInfo';
 import type { BlobStore, Gw2Api, KeyValueStore, SyncServer, Wiki } from './ports';
 
 const NO_BLOBS: BlobStore = { get: async () => undefined, set: async () => {}, remove: async () => {} };
 import type { Item, WardrobeType } from '@/domain/model';
 import type { RecipeBook } from '@/domain/recipes';
+import type { GearIndex } from '@/domain/gearIndex';
 import type { CollectionSources } from '@/domain/sources';
 
 /**
@@ -60,6 +62,10 @@ export function createServices(
     achievementSources: (itemIds: number[]) => achievementSources(api, itemIds),
     /** Names, icons and rarity for items, by id. */
     loadItems,
+    /** Every exotic, ascended and legendary piece of gear by slot and stats, plus runes and sigils; loaded on first use. */
+    loadGearIndex: (): Promise<GearIndex> => import('@/content/gearIndex.json').then(m => m.default as unknown as GearIndex),
+    /** Professions, specializations and stat combinations, for the profile page. */
+    gameInfo: createGameInfo(api),
   };
 }
 

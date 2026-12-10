@@ -11,7 +11,11 @@ import { useGoals } from './hooks/useGoals';
 import { useAccount } from './hooks/useAccount';
 import { useStoredRecord } from './hooks/useStoredRecord';
 import { useCloudSync } from './hooks/useCloudSync';
-import { COLLECTIONS_VIEW, COMPLETED_VIEW, HOME_VIEW, INVENTORY_VIEW, MAP_VIEW, MATERIALS_VIEW, TODAY_VIEW } from './views';
+import { COLLECTIONS_VIEW, COMPLETED_VIEW, HOME_VIEW, INVENTORY_VIEW, MAP_VIEW, MATERIALS_VIEW, PROFILE_VIEW, TODAY_VIEW } from './views';
+import ProfilePage from './features/profile/ProfilePage';
+import { assignGoal, type CharacterPrefs } from '@/domain/characters';
+import EditBuild from './features/goals/EditBuild';
+import { useStoredState } from './hooks/useStoredState';
 import HomePage from './features/home/HomePage';
 import Scenery from './shared/Scenery';
 import { SitesMenu, SitesPanel } from './shared/UsefulSites';
@@ -34,7 +38,7 @@ export default function App() {
   const { catalogs } = useServices();
   const {
     allGoals, goals, completed, defs, bitNames, achievementIds, idsKey, loading, error: loadError, busy,
-    addGoal: trackGoal, setPaused, setCompleted, removeGoal: untrackGoal,
+    addGoal: trackGoal, setPaused, setCompleted, removeGoal: untrackGoal, updateGoal, renameGoal, setFocus,
   } = useGoals();
   const {
     apiKey, setApiKey, remember, setRemember, account, syncing, error: syncError, sync, pending,
@@ -42,6 +46,8 @@ export default function App() {
   const cloud = useCloudSync(account, apiKey);
   const [manual, setManualValue] = useStoredRecord<number | boolean>('manual');
   const [mapOverrides, setMapOverride] = useStoredRecord<MapId>('mapOverrides');
+  // The main character, and which goals belong to which character; synced with the goals
+  const [characterPrefs, setCharacterPrefs] = useStoredState<CharacterPrefs>('characterPrefs', {});
   const [accountOpen, setAccountOpen] = useState(false);
 
   // ----- which view is open; it lives in the URL hash so links and the back button work -----
@@ -53,7 +59,7 @@ export default function App() {
   // The site's bare address opens Home; only a page named in the URL opens that page
   const [view, setView] = useState<string | null>(viewFromHash);
   const activeView = (view === MATERIALS_VIEW && hasMaterials) || (view === MAP_VIEW && goals.length) || (view === INVENTORY_VIEW && hasNav)
-    || view === TODAY_VIEW || view === COLLECTIONS_VIEW || view === COMPLETED_VIEW ? view
+    || view === TODAY_VIEW || view === COLLECTIONS_VIEW || view === COMPLETED_VIEW || view === PROFILE_VIEW ? view
     : [...goals, ...completed].some(g => g.id === view) ? view : view === HOME_VIEW || !view ? HOME_VIEW : goals[0]?.id || HOME_VIEW;
   useEffect(() => {
     if (viewFromHash() === activeView) return;
@@ -90,6 +96,23 @@ export default function App() {
     setView(COMPLETED_VIEW);
     setNotice({ message: `${goal.name} completed!`, undo: () => { setCompleted(goal.id, false); setView(goal.id); } });
   };
+  // A gear plan from the profile: the gear goal, its runes and sigils, and the legendaries it needs, all given to the character
+  const createGearGoal = (character: string | undefined, entries: TrackedEntry[], legendaryGoals: string[], removed: string[] = []) => {
+    // Edits keep their ids: those goals change in place, anything new is tracked
+    entries.forEach(e => (allGoals.some(g => g.id === e.id) ? updateGoal(e) : trackGoal(e)));
+    // Never remove a goal this save keeps
+    removed.filter(id => !entries.some(e => e.id === id)).forEach(id => untrackGoal(id));
+    legendaryGoals.forEach(id => {
+      const existing = allGoals.find(g => g.id === id);
+      if (!existing) trackGoal({ id, type: 'featured' });
+      else if (existing.completedAt) setCompleted(id, false);
+      else if (existing.paused) setPaused(id, false);
+    });
+    if (character) setCharacterPrefs(p => [...entries.map(e => e.id), ...legendaryGoals].reduce((acc, id) => assignGoal(acc, id, character), p));
+    setView(entries[0].id);
+  };
+  // The Build tab's Edit build: a gear goal reopens the planner, a plain build its spec and weapons
+  const [editingBuild, setEditingBuild] = useState<Goal | null>(null);
   const reopenGoal = (goal: Goal) => {
     setCompleted(goal.id, false);
     setView(goal.id);
@@ -161,6 +184,10 @@ export default function App() {
   };
   const openAccount = () => setAccountOpen(true);
   const page = activeView === TODAY_VIEW ? <TodayPage account={account} apiKey={apiKey} onConnect={openAccount} />
+    : activeView === PROFILE_VIEW ? (
+      <ProfilePage account={account} ctx={ctx} goals={goals} completed={completed} prefs={characterPrefs}
+        setPrefs={setCharacterPrefs} onOpen={setView} onConnect={openAccount} onCreateGear={createGearGoal} />
+    )
     : activeView === COMPLETED_VIEW ? <CompletedPage goals={completed} fresh={fresh} onOpen={setView} onReopen={reopenGoal} />
     : activeView === COLLECTIONS_VIEW ? <CollectionsPage ctx={ctx} goals={allGoals} setManualValue={setManualValue} onTrack={openCollection} onConnect={openAccount} />
       : null;
@@ -271,7 +298,9 @@ export default function App() {
               ) : activeGoal && (
                 <GoalPage key={activeGoal.id} goal={activeGoal} ctx={ctx} bitNames={bitNames}
                   setManualValue={setManualValue} onRemove={removeGoal} onPause={pauseGoal}
-                  onComplete={completeGoal} onReopen={reopenGoal} />
+                  onComplete={completeGoal} onReopen={reopenGoal} onFocus={(g, key) => setFocus(g.id, key)}
+                  onEditBuild={activeGoal.type === 'custom' && activeGoal.build ? setEditingBuild : undefined}
+                  onRename={activeGoal.type === 'custom' ? (g, name) => renameGoal(g.id, name) : undefined} />
               ))}
             </Box>
           </Box>
@@ -302,6 +331,10 @@ export default function App() {
         apiKey={apiKey} setApiKey={setApiKey} remember={remember} setRemember={setRemember}
         onSync={connect} syncing={syncing} account={account} error={syncError} cloud={cloud}
       />
+      {editingBuild && (
+        <EditBuild goal={editingBuild} goals={allGoals} account={account} onClose={() => setEditingBuild(null)}
+          onSave={(character, entries, legendaries, removed) => { setEditingBuild(null); createGearGoal(character, entries, legendaries, removed); }} />
+      )}
       <ManageGoalsDialog
         open={manage.open} tab={manage.tab} onTab={tab => setManage(m => ({ ...m, tab }))}
         onClose={() => setManage(m => ({ ...m, open: false }))}

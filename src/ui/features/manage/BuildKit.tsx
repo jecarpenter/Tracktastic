@@ -2,6 +2,7 @@ import { useState, type HTMLAttributes } from 'react';
 import {
   Alert, Autocomplete, Avatar, Box, Button, DialogActions, DialogContent, LinearProgress, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
 import type { BuildSpec, TrackedEntry } from '@/domain/model';
 import {
   isTwoHanded, newUnlockGoal, PROFESSIONS, ruleLabel, specExpansion, weaponNeeds, weaponOptions, weaponSetCount,
@@ -30,11 +31,6 @@ export default function BuildKit({ onAdd }: { onAdd: (entry: TrackedEntry) => vo
   const build: BuildSpec | null = profession ? { profession, elite: elite || null, sets } : null;
   const needs = build ? weaponNeeds(build) : null;
   const pickProfession = (p: string) => { setProfession(p); setElite(''); setSets(EMPTY_SETS); };
-  const setWeapon = (i: number, hand: 0 | 1, w: string) => setSets(prev => prev.map((s, n): WeaponSet => {
-    if (n !== i) return s;
-    // A two-hander fills both hands
-    return hand === 0 ? [w, isTwoHanded(w) ? '' : s[1]] : [s[0], w];
-  }));
 
   const count = relics.length + consumables.length + (profession ? 1 : 0);
   const create = () => {
@@ -73,18 +69,7 @@ export default function BuildKit({ onAdd }: { onAdd: (entry: TrackedEntry) => vo
               ))}
             </TextField>
           </Stack>
-          {profession && sets.slice(0, weaponSetCount(profession)).map((set, i) => (
-            <Box key={i}>
-              <Typography variant="overline" color="text.secondary" sx={{ fontWeight: 700 }}>
-                {weaponSetCount(profession) === 1 ? `Weapons (${profession}s can't swap weapon sets)` : `Weapon set ${i + 1}`}
-              </Typography>
-              <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 2, mt: 0.5 }}>
-                <WeaponPick label="Main hand" profession={profession} elite={elite} hand="main" value={set[0]} onChange={w => setWeapon(i, 0, w)} />
-                <WeaponPick label="Off hand" profession={profession} elite={elite} hand="off" value={set[1]} onChange={w => setWeapon(i, 1, w)}
-                  disabled={isTwoHanded(set[0])} placeholder={isTwoHanded(set[0]) ? 'Two-handed' : ''} />
-              </Stack>
-            </Box>
-          ))}
+          {profession && <WeaponSets key={profession} profession={profession} elite={elite} sets={sets} onChange={setSets} />}
           {extra.length > 0 && (
             <Alert severity="info" icon={false}>
               These weapons also need {extra.join(', ')}. The goal tracks {extra.length === 1 ? 'it' : 'them'} too.
@@ -136,7 +121,7 @@ function OptionRow({ icon, name, secondary, ...rest }: OptionRowProps) {
 }
 
 /** A weapon slot that only offers what the profession can hold in that hand, with what each one needs. */
-function WeaponPick({ label, profession, elite, hand, value, onChange, disabled, placeholder }: {
+export function WeaponPick({ label, profession, elite, hand, value, onChange, disabled, placeholder }: {
   label: string; profession: string; elite: string; hand: Hand; value: string;
   onChange: (weapon: string) => void; disabled?: boolean; placeholder?: string;
 }) {
@@ -157,5 +142,49 @@ function WeaponPick({ label, profession, elite, hand, value, onChange, disabled,
         </MenuItem>
       ))}
     </TextField>
+  );
+}
+
+/**
+ * The weapon sets of a build. Professions that swap in combat get two (the second can stay empty);
+ * Elementalists and Engineers get one, and can add a second they swap to out of combat.
+ */
+export function WeaponSets({ profession, elite, sets, onChange }: {
+  profession: string; elite: string; sets: [string, string][]; onChange: (sets: [string, string][]) => void;
+}) {
+  const swaps = weaponSetCount(profession) > 1;
+  const [extra, setExtra] = useState(!!sets[1]?.[0]);
+  const shown = swaps || extra ? 2 : 1;
+  const set = (i: number, hand: 0 | 1, w: string) => onChange(sets.map((s, n): [string, string] => {
+    if (n !== i) return s;
+    // A two-hander fills both hands
+    return hand === 0 ? [w, isTwoHanded(w) ? '' : s[1]] : [s[0], w];
+  }));
+  return (
+    <Stack sx={{ gap: 1.5 }}>
+      {sets.slice(0, shown).map((s, i) => (
+        <Box key={i}>
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+            <Typography variant="overline" color="text.secondary" sx={{ fontWeight: 700, flex: 1 }}>
+              {shown === 1 ? 'Weapons' : `Weapon set ${i + 1}`}{i === 1 && (swaps ? ' (optional)' : ' (swapped out of combat)')}
+            </Typography>
+            {i === 1 && !swaps && (
+              <Button size="small" onClick={() => { setExtra(false); onChange([sets[0], ['', '']]); }}>Remove</Button>
+            )}
+          </Stack>
+          <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 2, mt: 0.5 }}>
+            <WeaponPick label="Main hand" profession={profession} elite={elite} hand="main" value={s[0]} onChange={w => set(i, 0, w)} />
+            <WeaponPick label="Off hand" profession={profession} elite={elite} hand="off" value={s[1]} onChange={w => set(i, 1, w)}
+              disabled={isTwoHanded(s[0])} placeholder={isTwoHanded(s[0]) ? 'Two-handed' : ''} />
+          </Stack>
+        </Box>
+      ))}
+      {!swaps && !extra && (
+        <Box>
+          <Button size="small" startIcon={<AddIcon />} onClick={() => setExtra(true)}>Add a second weapon set</Button>
+          <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>{profession}s swap to it out of combat</Typography>
+        </Box>
+      )}
+    </Stack>
   );
 }

@@ -37,11 +37,44 @@ export async function loadDefinitions(api: Gw2Api, ids: number[]): Promise<{ def
 export interface RawSlot { id: number; count: number; binding?: string; skin?: number }
 export interface RawCharacter {
   name: string; profession: string; level: number;
+  race?: string; gender?: string; age?: number; deaths?: number; created?: string; title?: number;
   crafting?: CharacterSummary['crafting'];
+  active_build_tab?: number;
+  build_tabs?: { tab: number; is_active?: boolean; build?: { name?: string; specializations?: ({ id: number | null } | null)[] } }[];
   bags?: ({ id: number; size: number; inventory?: (RawSlot | null)[] } | null)[];
   training?: { id: number; done: boolean }[];
   /** Needs the "builds" permission. */
-  equipment?: { id: number; slot?: string; location?: string }[];
+  equipment?: {
+    id: number; slot?: string; location?: string; tabs?: number[];
+    upgrades?: number[]; infusions?: number[]; skin?: number; stats?: { id: number };
+  }[];
+  active_equipment_tab?: number;
+}
+
+/** The specialization ids slotted in a build tab. */
+const tabSpecIds = (tab?: { build?: { specializations?: ({ id: number | null } | null)[] } }) =>
+  (tab?.build?.specializations || []).flatMap(s => (s?.id ? [s.id] : []));
+
+/** The character for the profile page: who it is, its build and what it's wearing now. */
+export function characterSummary(c: RawCharacter): CharacterSummary {
+  const tab = c.build_tabs?.find(t => t.is_active) || c.build_tabs?.find(t => t.tab === c.active_build_tab);
+  const specs = tabSpecIds(tab);
+  // Worn now: equipped (or equipped from the armory), and for templates, the active one
+  const worn = c.equipment?.filter(e => e.id && e.slot && (e.location
+    ? e.location === 'Equipped' || e.location === 'EquippedFromLegendaryArmory'
+    : !e.tabs || c.active_equipment_tab == null || e.tabs.includes(c.active_equipment_tab)));
+  return {
+    name: c.name, profession: c.profession, level: c.level, crafting: c.crafting || [],
+    race: c.race, gender: c.gender, age: c.age, deaths: c.deaths, created: c.created, title: c.title,
+    build: tab ? { name: tab.build?.name || '', specs } : null,
+    gear: worn ? worn.map(e => ({
+      slot: e.slot!, id: e.id,
+      ...(e.upgrades?.length && { upgrades: e.upgrades }),
+      ...(e.infusions?.length && { infusions: e.infusions }),
+      ...(e.stats?.id && { statsId: e.stats.id }),
+      ...(e.skin && { skin: e.skin }),
+    })) : null,
+  };
 }
 
 /** Gear on each character or in its templates; items that only sit in the Legendary Armory are left out. */
@@ -56,6 +89,50 @@ export function equippedItems(chars: RawCharacter[] | null): EquippedItem[] | nu
       ...(e.location === 'Armory' && { inTemplate: true }),
       ...(e.location === 'EquippedFromLegendaryArmory' && { fromArmory: true }),
     })));
+}
+
+/**
+ * Elite specs slotted in any of a character's build templates, by training id. Slotting one needs it
+ * unlocked, and the API's training lists have come back empty since late 2026, so this is the
+ * evidence left that a character has trained it.
+ */
+export async function slottedEliteSpecs(api: Gw2Api, chars: RawCharacter[]): Promise<Record<number, string[]>> {
+  const byChar = chars.map(c => ({ name: c.name, ids: [...new Set((c.build_tabs || []).flatMap(tabSpecIds))] }));
+  const ids = [...new Set(byChar.flatMap(c => c.ids))];
+  if (!ids.length) return {};
+  type RawSpec = { id: number; name: string; profession: string; elite: boolean };
+  type RawProfession = { id: string; training?: { id: number; name: string; category: string }[] };
+  const [specs, professions] = await Promise.all([
+    api.getMany<RawSpec>('/specializations', ids).catch(() => [] as RawSpec[]),
+    api.get<RawProfession[]>('/professions?ids=all').catch(() => [] as RawProfession[]),
+  ]);
+  // A spec and its training share a name within the profession
+  const training = new Map(professions.flatMap(p => (p.training || []).filter(t => t.category === 'EliteSpecializations').map(t => [`${p.id}:${t.name}`, t.id] as const)));
+  const elite = new Map(specs.filter(s => s.elite).map(s => [s.id, training.get(`${s.profession}:${s.name}`)]));
+  const out: Record<number, string[]> = {};
+  byChar.forEach(c => c.ids.forEach(id => { const t = elite.get(id); if (t && !(out[t] ||= []).includes(c.name)) out[t].push(c.name); }));
+  return out;
+}
+
+/**
+ * Fills in each worn piece's rarity, stat combination and type, so a build can be checked against it
+ * without looking items up again. Lookups that fail leave the pieces as they were.
+ */
+export async function describeGear(api: Gw2Api, chars: CharacterSummary[]): Promise<void> {
+  const pieces = chars.flatMap(c => c.gear || []);
+  if (!pieces.length) return;
+  type RawItem = { id: number; rarity: string; details?: { type?: string; infix_upgrade?: { id: number } } };
+  const items = new Map((await api.getMany<RawItem>('/items', [...new Set(pieces.map(p => p.id))]).catch(() => [])).map(i => [i.id, i]));
+  const statIds = [...new Set(pieces.flatMap(p => { const id = p.statsId || items.get(p.id)?.details?.infix_upgrade?.id; return id ? [id] : []; }))];
+  const stats = new Map((statIds.length ? await api.getMany<{ id: number; name: string }>('/itemstats', statIds).catch(() => []) : []).map(s => [s.id, s.name]));
+  pieces.forEach(p => {
+    const item = items.get(p.id);
+    if (!item) return;
+    p.rarity = item.rarity;
+    if (item.details?.type) p.type = item.details.type;
+    const name = stats.get(p.statsId || item.details?.infix_upgrade?.id || 0);
+    if (name) p.stats = name;
+  });
 }
 
 const BANK_TAB = 30;
@@ -96,9 +173,9 @@ export async function syncAccount(api: Gw2Api, key: string, achievementIds: numb
     when(canInv, () => get<(RawSlot | null)[]>('/account/bank')),
     when(canInv, () => get<(RawSlot | null)[]>('/account/inventory')),
     // Bags need "inventories"; elite spec training needs "builds"
-    when(perms.has('characters'), () => get<RawCharacter[]>('/characters?ids=all')),
+    when(perms.has('characters'), () => get<RawCharacter[]>('/characters?ids=all&v=latest')),
     // The account name and which expansions it owns
-    optional<{ id?: string; name?: string; access?: string[] }>('/account'),
+    optional<{ id?: string; name?: string; access?: string[]; created?: string; age?: number }>('/account?v=latest'),
     when(canInv && perms.has('unlocks'), () => get<{ id: number }[]>('/account/legendaryarmory').catch(() => [])),
     when(perms.has('unlocks'), () => get<string[]>('/account/mounts/types').catch(() => [])),
     when(perms.has('unlocks'), () => optional<number[]>('/account/recipes')),
@@ -140,10 +217,22 @@ export async function syncAccount(api: Gw2Api, key: string, achievementIds: numb
     stacks = s;
   }
 
+  const characters = chars && chars.map(characterSummary);
+  // Specs slotted in a build count as trained too, since the training lists can come back empty
+  const [, slotted] = await Promise.all([
+    characters && describeGear(api, characters),
+    specs && chars ? slottedEliteSpecs(api, chars) : null,
+  ]);
+  if (specs && slotted) {
+    Object.entries(slotted).forEach(([t, names]) => names.forEach(n => { if (!(specs![+t] ||= []).includes(n)) specs![+t].push(n); }));
+  }
+
   return {
     // The account name (Name.1234); the key's own label only if the account couldn't be read
     name: info?.name || token.name,
     accountId: info?.id,
+    created: info?.created,
+    age: info?.age,
     missing,
     syncedAt: new Date(),
     progress: progress && Object.fromEntries(progress.map(p => [p.id, p])),
@@ -157,7 +246,7 @@ export async function syncAccount(api: Gw2Api, key: string, achievementIds: numb
     recipes: recipes && new Set(recipes),
     specs,
     access: info?.access ? new Set(info.access) : null,
-    characters: chars && chars.map(c => ({ name: c.name, profession: c.profession, level: c.level, crafting: c.crafting || [] })),
+    characters,
     wardrobe,
     // Mastery id → number of levels trained (the API gives the 0-based index of the highest one)
     masteries: masteries && Object.fromEntries(masteries.map(m => [m.id, (m.level ?? -1) + 1])),

@@ -76,7 +76,7 @@ export default function CompleteButton({ goalName, onComplete }: Props) {
         disabled={pressed}
         aria-label={`Mark ${goalName} complete`}
         sx={theme => ({
-          position: 'relative', overflow: 'hidden', width: '100%', borderRadius: 2, py: 2, px: 3, gap: 1.5,
+          position: 'relative', overflow: 'hidden', width: '100%', borderRadius: 2, py: 1.25, px: 2.5, gap: 1.25,
           justifyContent: 'center', color: '#2b1c03',
           background: pressed
             ? `linear-gradient(180deg, ${theme.palette.success.light}, ${theme.palette.success.main})`
@@ -99,11 +99,11 @@ export default function CompleteButton({ goalName, onComplete }: Props) {
           }} />
         )}
         <Box component="span" sx={{ position: 'relative', display: 'flex', animation: pressed ? `${wobble} .6s ease-out` : 'none', ...noMotion }}>
-          {pressed ? <CheckIcon sx={{ fontSize: 32 }} /> : <TrophyIcon sx={{ fontSize: 32 }} />}
+          {pressed ? <CheckIcon sx={{ fontSize: 26 }} /> : <TrophyIcon sx={{ fontSize: 26 }} />}
           {pressed && <Burst size={3} />}
         </Box>
         <Box sx={{ position: 'relative', textAlign: 'left' }}>
-          <Typography sx={{ fontWeight: 800, fontSize: 20, letterSpacing: 0.5, lineHeight: 1.2 }}>
+          <Typography sx={{ fontWeight: 800, fontSize: 17, letterSpacing: 0.5, lineHeight: 1.2 }}>
             {pressed ? 'Goal complete!' : 'Complete goal'}
           </Typography>
           <Typography variant="body2" sx={{ opacity: 0.8 }}>

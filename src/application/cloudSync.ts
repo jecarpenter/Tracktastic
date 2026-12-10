@@ -7,7 +7,7 @@ import { SyncAuthError } from './ports';
 // account connects or the page comes back into view. The newest copy wins.
 
 /** What follows the account. View settings and cached API data stay in the browser. */
-export const SYNCED_KEYS = ['tracked', 'manual', 'mapOverrides'] as const;
+export const SYNCED_KEYS = ['tracked', 'manual', 'mapOverrides', 'characterPrefs'] as const;
 const SYNCED = new Set<string>(SYNCED_KEYS);
 
 /** Bookkeeping, saved locally: which account this browser's data was last synced with, and when. */

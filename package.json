@@ -13,7 +13,8 @@
     "check": "npm run typecheck && npm run lint && npm test",
     "rewards": "node scripts/build-reward-index.mjs",
     "recipes": "node scripts/build-recipe-tree.mjs",
-    "sources": "node scripts/build-collection-sources.mjs"
+    "sources": "node scripts/build-collection-sources.mjs",
+    "gear": "node scripts/build-gear-index.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

@@ -52,6 +52,8 @@ export interface Item {
     minipet_id?: number;
     skins?: number[];
     description?: string;
+    /** Fixed stats on gear, by itemstats id. */
+    infix_upgrade?: { id: number };
   };
 }
 
@@ -70,11 +72,38 @@ export interface Stack { id: number; count: number; where: string; binding: stri
  */
 export interface EquippedItem { id: number; character: string; slot: string; inTemplate?: boolean; fromArmory?: boolean }
 
+/** One piece of gear a character is wearing. */
+export interface GearPiece {
+  slot: string;
+  id: number;
+  /** Runes and sigils, then infusions, by item id. */
+  upgrades?: number[];
+  infusions?: number[];
+  /** The stat combination picked for gear that lets you choose (else it's on the item). */
+  statsId?: number;
+  skin?: number;
+  /** Filled in at sync from the item: its rarity, stat combination name and type ("Greatsword", "Helm"). */
+  rarity?: string;
+  stats?: string;
+  type?: string;
+}
+
 export interface CharacterSummary {
   name: string;
   profession: string;
   level: number;
   crafting: { discipline: string; rating: number; active?: boolean }[];
+  race?: string;
+  gender?: string;
+  /** Time played, in seconds. */
+  age?: number;
+  deaths?: number;
+  created?: string;
+  title?: number;
+  /** The build in use: its name and its three specializations, the elite last. Needs "builds". */
+  build?: { name: string; specs: number[] } | null;
+  /** What it's wearing now. Needs "builds" and "inventories". */
+  gear?: GearPiece[] | null;
 }
 
 export interface MasteryPoints { region: string; earned: number; spent: number }
@@ -90,6 +119,9 @@ export interface AccountSnapshot {
   name: string;
   /** The account's permanent id, the same for every API key; what synced data is saved under. */
   accountId?: string;
+  /** When the account was made, and its play time in seconds. */
+  created?: string;
+  age?: number;
   missing: string[];
   syncedAt: Date;
   progress: Record<number, AchievementProgress> | null;
@@ -125,6 +157,8 @@ export interface GoalSection {
   auto?: boolean;
   /** Why each achievement in an auto section is needed. */
   reasons?: Record<number, string[]>;
+  /** In an auto section: for an achievement that rewards an item, the achievements asking for it. */
+  rewardsFor?: Record<number, number[]>;
 }
 
 /** [id, name, detail, itemId that proves it's done] */
@@ -147,7 +181,42 @@ export interface ItemUnlock {
   group?: string;
   recipe?: ConsumableRecipe;
 }
-export type Unlock = MasteryUnlock | CraftUnlock | SpecUnlock | ItemUnlock;
+export type GearRarity = 'Exotic' | 'Ascended' | 'Legendary';
+
+/** A piece of gear a build wants a character to wear in one slot. */
+export interface GearUnlock {
+  kind: 'gear';
+  /** The equipment slot as the API names it: Helm, WeaponA1, Ring2… */
+  slot: string;
+  /** What fits there, as the gear index keys it: "Helm:Heavy", "Greatsword", "Ring", "Back". */
+  type: string;
+  rarity: GearRarity;
+  /** The stat combination ("Berserker's"); a legendary can take any, so it may be left out. */
+  stats?: string;
+  /** The item to get: the legendary picked, or the gear index's pick for this rarity and stats. */
+  itemId?: number;
+  /** Shown when there's no item lookup at hand. */
+  itemName?: string;
+  /** The character to wear it. */
+  character?: string;
+  /** Rune or sigils it should carry, by item id, with their names. */
+  upgrades?: number[];
+  upgradeNames?: string[];
+  /** The goal for a legendary, when one is tracked for it. */
+  goalId?: string;
+}
+
+/** A rune or sigil a build wants slotted into a character's gear, in every slot listed. */
+export interface UpgradeUnlock {
+  kind: 'upgrade';
+  itemId: number;
+  name: string;
+  upgradeType: 'Rune' | 'Sigil';
+  /** The equipment slots that should carry it: the six armor pieces for a rune, a weapon for a sigil. */
+  slots: string[];
+  character?: string;
+}
+export type Unlock = MasteryUnlock | CraftUnlock | SpecUnlock | ItemUnlock | GearUnlock | UpgradeUnlock;
 
 /** Weapon sets are [main hand, off hand]; '' is an empty slot. */
 export interface BuildSpec { profession: string; elite: string | null; sets: [string, string][] }
@@ -174,7 +243,11 @@ export interface Goal {
   /** Achievement id → the bit indexes this goal wants (e.g. two relics out of a set). */
   only?: Record<number, number[]>;
   build?: BuildSpec | null;
+  /** Older gear goals: the separate runes and sigils goal made with it, folded back in when the build is edited. */
+  companion?: string;
   paused?: boolean;
+  /** The plan step the player chose to work on next (its key), over the suggested one. */
+  focus?: string;
   /** Waits the API can't see (collection timers, weekly limits), written from the wiki. */
   timeGates?: TimeGate[];
   /** When the player marked the goal complete (ISO date). Completed goals leave tracking for the Completed page. */
@@ -192,7 +265,7 @@ export interface TimeGate {
 
 /** How a goal is stored: featured ones by id, the player's own in full. */
 export type TrackedEntry =
-  | { id: string; type: 'featured'; paused?: boolean; completedAt?: string }
+  | { id: string; type: 'featured'; paused?: boolean; completedAt?: string; focus?: string }
   | (Goal & { type: 'custom' });
 
 // ----- progress -----

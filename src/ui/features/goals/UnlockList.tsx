@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { Avatar, Box, Chip, List, ListItem, Paper, Stack, TextField, Typography } from '@mui/material';
+import GearList from './GearList';
 import type { CraftUnlock, Goal, ItemUnlock, MasteryUnlock, ProgressContext, SpecUnlock, Unlock } from '@/domain/model';
 import { craftState, itemState, masteryState, specState } from '@/domain/progress';
-import { strikeSx, TickBox } from '../../shared/celebrate';
+import { doneLast, doneRowSx, strikeSx, TickBox } from '../../shared/celebrate';
 import { SourceChip, WikiButton } from '../../shared/common';
 import type { GoalViewProps, SetManual } from '../../types';
 
@@ -19,6 +20,7 @@ export default function UnlockList({ goal, ctx, setManualValue }: GoalViewProps)
   const fk = (u: Unlock) => `u:${unlocks.indexOf(u)}`;
   return (
     <>
+      <GearList goal={goal} ctx={ctx} setManualValue={setManualValue} fk={fk} />
       {specs.length > 0 && (
         <Section title="Elite specializations">
           {specs.map((u, i) => <SpecRow key={u.training} fk={fk(u)} u={u} goal={goal} ctx={ctx} setManualValue={setManualValue} divider={i < specs.length - 1} />)}
@@ -26,11 +28,10 @@ export default function UnlockList({ goal, ctx, setManualValue }: GoalViewProps)
       )}
       {masteries.length > 0 && (
         <Section title="Masteries">
-          {masteries.map((u, i) => {
-            const st = masteryState(ctx, u);
+          {doneLast(masteries, u => masteryState(ctx, u)).map(({ item: u, st }, i) => {
             const fromApi = st.api >= u.levels;
             return (
-              <ListItem key={u.id} data-focus={fk(u)} divider={i < masteries.length - 1} sx={{ gap: 1.5, alignItems: 'center' }}>
+              <ListItem key={u.id} data-focus={fk(u)} divider={i < masteries.length - 1} sx={[{ gap: 1.5, alignItems: 'center' }, doneRowSx(st.done)]}>
                 <TickBox edge="start" size="small" color="success" checked={st.done} disabled={fromApi}
                   onChange={e => setManualValue(st.tickKey, e.target.checked ? u.levels : 0)} />
                 <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -46,10 +47,9 @@ export default function UnlockList({ goal, ctx, setManualValue }: GoalViewProps)
       )}
       {crafts.length > 0 && (
         <Section title="Crafting disciplines">
-          {crafts.map((u, i) => {
-            const st = craftState(ctx, u);
+          {doneLast(crafts, u => craftState(ctx, u)).map(({ item: u, st }, i) => {
             return (
-              <ListItem key={u.discipline} data-focus={fk(u)} divider={i < crafts.length - 1} sx={{ gap: 1.5, alignItems: 'center' }}>
+              <ListItem key={u.discipline} data-focus={fk(u)} divider={i < crafts.length - 1} sx={[{ gap: 1.5, alignItems: 'center' }, doneRowSx(st.done)]}>
                 <TickBox edge="start" size="small" color="success" checked={st.done} disabled={st.source === 'api'}
                   onChange={e => setManualValue(st.tickKey, e.target.checked)} />
                 <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -94,7 +94,7 @@ function SpecRow({ u, fk, goal, ctx, setManualValue, divider }: RowProps<SpecUnl
     : st.noApi ? 'Add the "builds" permission to your API key to check this automatically'
       : `Spend hero points on a ${u.profession} to train it`;
   return (
-    <ListItem divider={divider} data-focus={fk} sx={{ gap: 1.5, alignItems: 'center' }}>
+    <ListItem divider={divider} data-focus={fk} sx={[{ gap: 1.5, alignItems: 'center' }, doneRowSx(st.done)]}>
       <TickBox edge="start" size="small" color="success" checked={st.done} disabled={st.source === 'api'}
         onChange={e => st.tickKey && setManualValue(st.tickKey, e.target.checked)} />
       <Avatar src={u.icon} alt="" variant="rounded" sx={{ width: 32, height: 32, bgcolor: 'transparent' }} />
@@ -119,7 +119,7 @@ function ItemRow({ u, fk, goal, ctx, setManualValue, divider }: RowProps<ItemUnl
   const st = itemState(ctx, goal, u);
   const recipe = u.recipe;
   return (
-    <ListItem divider={divider} data-focus={fk} sx={{ gap: 1.5, alignItems: 'center', flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
+    <ListItem divider={divider} data-focus={fk} sx={[{ gap: 1.5, alignItems: 'center', flexWrap: { xs: 'wrap', sm: 'nowrap' } }, doneRowSx(st.done)]}>
       {u.icon && <Avatar src={u.icon} alt="" variant="rounded" sx={{ width: 32, height: 32, bgcolor: 'transparent' }} />}
       <Box sx={{ flex: '1 1 200px', minWidth: 0 }}>
         <Typography sx={st.done ? { color: 'text.secondary', textDecoration: 'line-through' } : null}>{u.name}</Typography>

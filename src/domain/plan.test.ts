@@ -65,3 +65,51 @@ describe('stepTarget', () => {
     expect(stepTarget(c, g, ['d', 'Talk to Gorrik', ''])).toBeNull();
   });
 });
+
+describe('goalPlan for gear', () => {
+  it('groups pieces by armor, weapons and trinkets, in hero panel order, labelled by slot', () => {
+    const piece = (slot: string, type: string) => ({ kind: 'gear' as const, slot, type, rarity: 'Ascended' as const, stats: 'Celestial', character: 'Bran' });
+    const g = goal({ id: 'g', unlocks: [piece('Ring1', 'Ring'), piece('Coat', 'Coat:Light'), piece('WeaponA1', 'Scepter'), piece('Helm', 'Helm:Light'), piece('Backpack', 'Back')] });
+    const plan = goalPlan(ctx({}), g)!;
+    expect(plan.phases.map(p => [p.title, p.items.map(i => i.slot)])).toEqual([
+      ['Armor', ['Helm', 'Chest']], ['Weapons', ['Main hand']], ['Back and trinkets', ['Back', 'Ring 1']],
+    ]);
+  });
+});
+
+describe('goalPlan for a build relic', () => {
+  it('makes the relic one Relic row, opened at the achievement that earns it', () => {
+    const defs = defsOf(
+      ach(10, { name: 'Relics Set 4', bits: [{ type: 'Item', id: 500 }, { type: 'Item', id: 501 }] }),
+      ach(20, { name: 'Code of Creation Mastery', tiers: [{ count: 25, points: 5 }] }),
+    );
+    const g = goal({
+      unlocks: [{ kind: 'gear', slot: 'Helm', type: 'Helm:Light', rarity: 'Ascended', character: 'Bran' }],
+      only: { 10: [1] },
+      sections: [
+        { title: 'Prerequisites', auto: true, achievements: [20], reasons: { 20: ['Rewards Relic of the Last Tyrant, which Relics Set 4 asks for.'] }, rewardsFor: { 20: [10] } },
+        { title: 'Relics', achievements: [10] },
+      ],
+    });
+    const plan = goalPlan(ctx({ defs }), g, { bitNames: { '10:1': { name: 'Relic of the Last Tyrant', hint: '' } } })!;
+    expect(plan.phases.find(p => p.id === 'collect')).toBeUndefined();
+    const relic = plan.phases.find(p => p.id === 'trinkets')!.items.at(-1)!;
+    expect(relic).toMatchObject({ slot: 'Relic', title: 'Relic of the Last Tyrant', key: 'a:20', detail: 'Earned from Code of Creation Mastery', done: false });
+  });
+});
+
+describe('goalPlan focus', () => {
+  const g = goal({ unlocks: [
+    { kind: 'gear', slot: 'Helm', type: 'Helm:Light', rarity: 'Ascended', stats: 'Celestial', character: 'Bran' },
+    { kind: 'gear', slot: 'Gloves', type: 'Gloves:Light', rarity: 'Ascended', stats: 'Celestial', character: 'Bran' },
+  ] });
+  it('puts the step the player picked first, and falls back to the suggestion', () => {
+    const suggested = goalPlan(ctx(), g)!;
+    const other = suggested.phases.flatMap(p => p.items).find(i => i !== suggested.next)!;
+    const picked = goalPlan(ctx(), { ...g, focus: other.key })!;
+    expect(picked.next?.key).toBe(other.key);
+    expect(picked.picked).toBe(true);
+    expect(suggested.picked).toBe(false);
+    expect(goalPlan(ctx(), { ...g, focus: 'gone' })!.next?.key).toBe(suggested.next?.key);
+  });
+});

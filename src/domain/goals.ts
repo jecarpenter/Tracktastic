@@ -12,7 +12,7 @@ export const DEFAULT_TRACKED: TrackedEntry[] = [];
 export function resolveGoal(entry: TrackedEntry, featured: ReadonlyMap<string, Goal>): Goal | null {
   if (entry.type === 'featured') {
     const g = featured.get(entry.id);
-    return g ? { ...g, type: 'featured', paused: !!entry.paused, ...(entry.completedAt && { completedAt: entry.completedAt }) } : null;
+    return g ? { ...g, type: 'featured', paused: !!entry.paused, ...(entry.completedAt && { completedAt: entry.completedAt }), ...(entry.focus && { focus: entry.focus }) } : null;
   }
   return entry;
 }

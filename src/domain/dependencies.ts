@@ -18,6 +18,8 @@ export interface Dependencies {
   reasons: Record<number, string[]>;
   /** Achievements named as alternatives, whose definitions are needed to name them. */
   alternatives: number[];
+  /** For each dependency that rewards an item, the achievements asking for that item. */
+  rewardsFor: Record<number, number[]>;
 }
 
 export function findDependencies(goal: Goal, defs: Defs, bitNames: BitNames, rewards: RewardIndex): Dependencies {
@@ -25,6 +27,7 @@ export function findDependencies(goal: Goal, defs: Defs, bitNames: BitNames, rew
   const reasons: Record<number, string[]> = {};
   const depth: Record<number, number> = {};
   const alternatives = new Set<number>();
+  const rewardsFor: Record<number, number[]> = {};
   const add = (dep: number, why: string, level: number) => {
     if (own.has(dep)) return false;
     if (!(dep in reasons)) {
@@ -56,7 +59,10 @@ export function findDependencies(goal: Goal, defs: Defs, bitNames: BitNames, rew
         const [source, other] = sources;
         if (other) alternatives.add(other);
         const alt = other ? ` (${defs[other]?.name || 'another achievement'} also gives it, so either one will do)` : '';
-        if (add(source, `Rewards ${item}, which ${def.name} asks for${alt}.`, level)) next.push([source]);
+        if (add(source, `Rewards ${item}, which ${def.name} asks for${alt}.`, level)) {
+          next.push([source]);
+          if (!(rewardsFor[source] ||= []).includes(id)) rewardsFor[source].push(id);
+        }
       });
     });
     // Only follow each achievement once
@@ -73,16 +79,16 @@ export function findDependencies(goal: Goal, defs: Defs, bitNames: BitNames, rew
       : locks.length ? locks[0] + LOCKED : null;
     return [dep, [lockLine, ...rest].filter((r): r is string => !!r)];
   }));
-  return { ids, reasons: merged, alternatives: [...alternatives] };
+  return { ids, reasons: merged, alternatives: [...alternatives], rewardsFor };
 }
 
 /** The goal with a leading "Prerequisites" section when it depends on achievements it doesn't list. */
 export function withDependencies(goal: Goal, defs: Defs, bitNames: BitNames, rewards: RewardIndex): Goal {
-  const { ids, reasons, alternatives } = findDependencies(goal, defs, bitNames, rewards);
+  const { ids, reasons, alternatives, rewardsFor } = findDependencies(goal, defs, bitNames, rewards);
   if (!ids.length) return goal;
   return {
     ...goal,
-    sections: [{ title: 'Prerequisites', auto: true, achievements: ids, reasons }, ...goal.sections],
+    sections: [{ title: 'Prerequisites', auto: true, achievements: ids, reasons, rewardsFor }, ...goal.sections],
     lookupIds: alternatives,
   };
 }

@@ -158,3 +158,13 @@ export function Confetti() {
     </Box>
   );
 }
+
+/** A finished row: a light green wash with a green edge, so done reads at a glance. Merge into a list row's sx. */
+/** Each item with its state worked out once, finished ones last (in their order otherwise). */
+export const doneLast = <T, S extends { done: boolean }>(items: T[], state: (item: T) => S) =>
+  items.map(item => ({ item, st: state(item) })).sort((a, b) => Number(a.st.done) - Number(b.st.done));
+
+export const doneRowSx = (done: boolean) => (theme: Theme) => (done ? {
+  backgroundColor: theme.alpha(theme.palette.success.main, 0.1),
+  boxShadow: `inset 3px 0 ${theme.palette.success.main}`,
+} : {});

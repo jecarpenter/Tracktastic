@@ -6,3 +6,4 @@ export const MATERIALS_VIEW = 'materials';
 export const TODAY_VIEW = 'today';
 export const COLLECTIONS_VIEW = 'collections';
 export const COMPLETED_VIEW = 'completed';
+export const PROFILE_VIEW = 'profile';
